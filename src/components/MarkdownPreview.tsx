@@ -5,16 +5,23 @@ import {
   forwardRef,
   isValidElement,
   memo,
+  useEffect,
   useImperativeHandle,
   useRef,
+  useState,
   type ComponentProps,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { openExternalUrl } from "../lib/platform";
+import {
+  openExternalUrl,
+  resolveMarkdownImage,
+} from "../lib/platform";
 import type { ThemeMode } from "../types";
 import { MermaidDiagram } from "./MermaidDiagram";
 
@@ -25,6 +32,7 @@ export type MarkdownPreviewHandle = {
 type MarkdownPreviewProps = {
   content: string;
   onSourceLineClick: (sourceLine: number) => void;
+  sourcePath: string | null;
   themeMode: ThemeMode;
 };
 
@@ -80,6 +88,76 @@ function hasMermaidBlock(children: ReactNode) {
   );
 }
 
+function hasImageChild(children: ReactNode) {
+  return Children.toArray(children).some(
+    (child) => isValidElement(child) && child.type === "img",
+  );
+}
+
+function isRelativeImageSource(source: string) {
+  return (
+    source.length > 0 &&
+    !source.startsWith("#") &&
+    !source.startsWith("/") &&
+    !source.startsWith("//") &&
+    !/^[a-z][a-z\d+.-]*:/i.test(source)
+  );
+}
+
+function relativeImagePath(source: string) {
+  const withoutQuery = source.split(/[?#]/, 1)[0];
+  try {
+    return decodeURIComponent(withoutQuery);
+  } catch {
+    return withoutQuery;
+  }
+}
+
+type MarkdownImageProps = ComponentProps<"img"> & {
+  markdownPath: string | null;
+};
+
+function MarkdownImage({
+  markdownPath,
+  src,
+  ...props
+}: MarkdownImageProps) {
+  const relativeSource =
+    markdownPath && src && isRelativeImageSource(src)
+      ? relativeImagePath(src)
+      : null;
+  const [resolvedSource, setResolvedSource] = useState<string | undefined>(
+    relativeSource ? undefined : src,
+  );
+
+  useEffect(() => {
+    if (!markdownPath || !src || !relativeSource) {
+      setResolvedSource(src);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvedSource(undefined);
+    void resolveMarkdownImage(markdownPath, relativeSource)
+      .then((dataUrl) => {
+        if (!cancelled) {
+          setResolvedSource(dataUrl);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResolvedSource(src);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [markdownPath, relativeSource, src]);
+
+  return <img {...props} src={resolvedSource} />;
+}
+
 function sourceLineAtClick(
   preview: HTMLElement,
   target: EventTarget | null,
@@ -119,7 +197,7 @@ const MarkdownPreviewComponent = forwardRef<
   MarkdownPreviewHandle,
   MarkdownPreviewProps
 >(function MarkdownPreview(
-  { content, onSourceLineClick, themeMode },
+  { content, onSourceLineClick, sourcePath, themeMode },
   ref,
 ) {
   const previewRef = useRef<HTMLDivElement>(null);
@@ -155,25 +233,30 @@ const MarkdownPreviewComponent = forwardRef<
         <table {...props}>{children}</table>
       </div>
     ),
-    a: ({ href, children, ...props }) => (
-      <a
-        {...props}
-        href={href}
-        onClick={(event) => {
-          event.preventDefault();
-          if (href) {
-            void openExternalUrl(href);
-          }
-        }}
-      >
-        {children}
-        <ExternalLink
-          aria-hidden="true"
-          className="external-link-icon"
-          size={12}
-        />
-      </a>
-    ),
+    a: ({ href, children, ...props }) => {
+      const linkedImage = hasImageChild(children);
+      return (
+        <a
+          {...props}
+          href={href}
+          onClick={(event) => {
+            event.preventDefault();
+            if (href) {
+              void openExternalUrl(href);
+            }
+          }}
+        >
+          {children}
+          {linkedImage ? null : (
+            <ExternalLink
+              aria-hidden="true"
+              className="external-link-icon"
+              size={12}
+            />
+          )}
+        </a>
+      );
+    },
     input: ({ type, checked, ...props }: ComponentProps<"input">) => (
       <input
         {...props}
@@ -181,6 +264,13 @@ const MarkdownPreviewComponent = forwardRef<
         checked={checked}
         disabled
         readOnly
+      />
+    ),
+    img: ({ src, ...props }) => (
+      <MarkdownImage
+        {...props}
+        src={src}
+        markdownPath={sourcePath}
       />
     ),
   };
@@ -261,6 +351,8 @@ const MarkdownPreviewComponent = forwardRef<
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           rehypePlugins={[
+            rehypeRaw,
+            rehypeSanitize,
             [rehypeHighlight, { detect: false }],
             rehypeSourceLines,
           ]}

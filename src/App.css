@@ -959,7 +959,7 @@ button:focus-visible,
   border-radius: 4px;
   background: var(--code-bg);
   font-family: var(--font-mono);
-  font-size: 0.82em;
+  font-size: 0.9em;
 }
 
 .markdown-preview pre {
@@ -976,7 +976,7 @@ button:focus-visible,
   border: 0;
   border-radius: 0;
   background: transparent;
-  font-size: 13px;
+  font-size: 0.9em;
   line-height: 1.62;
 }
 
@@ -1164,7 +1164,7 @@ button:focus-visible,
   border-spacing: 0;
   border-collapse: collapse;
   font-family: var(--font-ui);
-  font-size: 13.5px;
+  font-size: 0.9em;
 }
 
 .markdown-preview th,
@@ -1207,6 +1207,7 @@ button:focus-visible,
 }
 
 .markdown-preview td code {
+  font-size: 1em;
   white-space: nowrap;
 }
 
@@ -1226,6 +1227,12 @@ button:focus-visible,
   max-width: 100%;
   height: auto;
   border-radius: 4px;
+}
+
+.markdown-preview img[src*="img.shields.io"] {
+  width: auto;
+  height: 1.375em;
+  vertical-align: middle;
 }
 
 .hljs {
@@ -1609,7 +1616,7 @@ button:focus-visible,
   }
 
   .markdown-preview table {
-    font-size: 12.5px;
+    font-size: 0.875em;
   }
 
   .markdown-preview th,

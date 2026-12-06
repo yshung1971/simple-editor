@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -5,6 +6,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
 const MAX_FILE_SIZE: u64 = 32 * 1024 * 1024;
+const MAX_MARKDOWN_IMAGE_SIZE: u64 = 16 * 1024 * 1024;
 const APP_IDENTIFIER: &str = "com.yshung.simpleeditor";
 const SINGLE_INSTANCE_FILES_EVENT: &str = "single-instance-files-pending";
 
@@ -150,6 +152,77 @@ fn write_text_file(path: String, content: String) -> Result<(), String> {
         .map_err(|error| command_error("Could not write UTF-8 text file", error))
 }
 
+fn markdown_image_mime(path: &Path) -> Option<&'static str> {
+    match path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "avif" => Some("image/avif"),
+        "bmp" => Some("image/bmp"),
+        "gif" => Some("image/gif"),
+        "ico" => Some("image/x-icon"),
+        "jpeg" | "jpg" => Some("image/jpeg"),
+        "png" => Some("image/png"),
+        "svg" => Some("image/svg+xml"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn markdown_image_root(markdown: &Path) -> Result<PathBuf, String> {
+    let start = markdown
+        .parent()
+        .ok_or_else(|| "Could not resolve the Markdown file folder".to_string())?;
+    let mut current = start;
+    loop {
+        if current.join(".git").exists() {
+            return Ok(current.to_path_buf());
+        }
+        let Some(parent) = current.parent() else {
+            return Ok(start.to_path_buf());
+        };
+        current = parent;
+    }
+}
+
+#[tauri::command]
+fn read_markdown_image(markdown_path: String, source: String) -> Result<String, String> {
+    let markdown = fs::canonicalize(&markdown_path)
+        .map_err(|error| command_error("Could not access the Markdown file", error))?;
+    if !markdown.is_file() {
+        return Err(format!("{markdown_path} is not a regular file"));
+    }
+
+    let root = markdown_image_root(&markdown)?;
+    let target = fs::canonicalize(root.join(&source)).map_err(|error| {
+        command_error(&format!("Could not access Markdown image {source}"), error)
+    })?;
+    if !target.starts_with(&root) {
+        return Err("Markdown images must stay inside the project folder".to_string());
+    }
+    let metadata = fs::metadata(&target)
+        .map_err(|error| command_error("Could not inspect the Markdown image", error))?;
+    if !metadata.is_file() {
+        return Err(format!("{source} is not a regular image file"));
+    }
+    if metadata.len() > MAX_MARKDOWN_IMAGE_SIZE {
+        return Err(format!(
+            "{source} is larger than the {} MB image limit",
+            MAX_MARKDOWN_IMAGE_SIZE / 1024 / 1024
+        ));
+    }
+
+    let mime = markdown_image_mime(&target)
+        .ok_or_else(|| format!("{source} does not have a supported image extension"))?;
+    let bytes = fs::read(&target)
+        .map_err(|error| command_error("Could not read the Markdown image", error))?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:{mime};base64,{encoded}"))
+}
+
 #[tauri::command]
 fn save_session(app: AppHandle, content: String) -> Result<(), String> {
     let path = session_path(&app)?;
@@ -277,6 +350,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,
+            read_markdown_image,
             save_session,
             load_session,
             save_settings,

@@ -2091,6 +2091,7 @@ function App() {
                     ref={previewRef}
                     content={activeTab.content}
                     onSourceLineClick={syncEditorToPreviewClick}
+                    sourcePath={activeTab.path}
                     themeMode={themeMode}
                   />
                 </section>

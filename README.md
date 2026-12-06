@@ -57,6 +57,8 @@ explicit product instead.
   Python, Rust, C, C++, YAML, SQL, Shell, and PowerShell
 - Markdown preview with GFM tables, alignment, sticky headers, zebra rows, and
   horizontal scrolling for wide tables
+- GitHub-style README HTML with sanitized inline markup and project-relative
+  image previews
 - Mermaid diagrams with automatic accent colors and zoom controls
 - Click-to-sync navigation between the Markdown source and preview
 - Resizable editor/preview split

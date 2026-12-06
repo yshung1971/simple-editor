@@ -121,6 +121,19 @@ export async function readFile(path: string): Promise<FilePayload> {
   return invoke<FilePayload>("read_text_file", { path });
 }
 
+export async function resolveMarkdownImage(
+  markdownPath: string,
+  source: string,
+): Promise<string> {
+  if (!isTauriRuntime) {
+    return source;
+  }
+  return invoke<string>("read_markdown_image", {
+    markdownPath,
+    source,
+  });
+}
+
 export async function chooseSavePath(
   suggestedName: string,
 ): Promise<string | null> {
