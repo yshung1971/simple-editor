@@ -60,6 +60,7 @@ import {
   setWindowSize,
   setWebviewZoom,
   showAppWindow,
+  startWindowDragging,
   toggleMaximizeWindow,
   writeFile,
 } from "./lib/platform";
@@ -243,6 +244,12 @@ function App() {
   const tabDropTargetRef = useRef<{
     tabId: string;
     edge: "before" | "after";
+  } | null>(null);
+  const windowDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    started: boolean;
   } | null>(null);
   const suppressTabClickRef = useRef(false);
 
@@ -1959,12 +1966,53 @@ function App() {
 
         <div
           className="window-drag-region"
-          data-tauri-drag-region
           aria-hidden="true"
           title={text.newFile}
+          onPointerDown={(event) => {
+            if (event.button !== 0) {
+              return;
+            }
+            windowDragRef.current = {
+              pointerId: event.pointerId,
+              startX: event.clientX,
+              startY: event.clientY,
+              started: false,
+            };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const drag = windowDragRef.current;
+            if (
+              !drag ||
+              drag.pointerId !== event.pointerId ||
+              drag.started ||
+              Math.hypot(
+                event.clientX - drag.startX,
+                event.clientY - drag.startY,
+              ) < 4
+            ) {
+              return;
+            }
+            drag.started = true;
+            void startWindowDragging().catch((error) => {
+              showError(`Could not move window: ${String(error)}`);
+            });
+          }}
+          onPointerUp={(event) => {
+            if (windowDragRef.current?.pointerId === event.pointerId) {
+              windowDragRef.current = null;
+            }
+          }}
+          onPointerCancel={() => {
+            windowDragRef.current = null;
+          }}
+          onLostPointerCapture={() => {
+            windowDragRef.current = null;
+          }}
           onDoubleClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            windowDragRef.current = null;
             closeTabList();
             setMenuOpen(false);
             createNewTab();

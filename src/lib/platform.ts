@@ -423,6 +423,14 @@ export async function minimizeWindow() {
   await getCurrentWindow().minimize();
 }
 
+export async function startWindowDragging() {
+  if (!isTauriRuntime) {
+    return;
+  }
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().startDragging();
+}
+
 export async function toggleMaximizeWindow() {
   if (!isTauriRuntime) {
     return false;
