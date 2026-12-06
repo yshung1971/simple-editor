@@ -359,15 +359,12 @@ button:focus-visible,
   white-space: nowrap;
 }
 
-.tab-name.is-dirty::after {
-  display: inline-block;
+.tab-dirty-indicator {
+  flex: 0 0 6px;
   width: 6px;
   height: 6px;
-  margin-left: 7px;
   border-radius: 50%;
   background: var(--tab-dirty);
-  vertical-align: 1px;
-  content: "";
 }
 
 .tab-rename-input {

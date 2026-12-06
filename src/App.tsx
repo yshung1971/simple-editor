@@ -1868,7 +1868,7 @@ function App() {
               />
             ) : (
               <span
-                className={`tab-name ${isDirty(tab) ? "is-dirty" : ""}`}
+                className="tab-name"
                 onDoubleClick={(event) => {
                   event.stopPropagation();
                   beginTabRename(tab.id);
@@ -1877,6 +1877,12 @@ function App() {
                 {tab.name}
               </span>
             )}
+            {isDirty(tab) ? (
+              <span
+                className="tab-dirty-indicator"
+                aria-hidden="true"
+              />
+            ) : null}
             <span
               className="tab-close"
               role="button"
