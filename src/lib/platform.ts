@@ -449,9 +449,11 @@ export async function setWindowSize(size: WindowSettings) {
   const { getCurrentWindow, LogicalSize } = await import(
     "@tauri-apps/api/window"
   );
-  await getCurrentWindow().setSize(
-    new LogicalSize(size.width, size.height),
-  );
+  const windowHandle = getCurrentWindow();
+  if (await windowHandle.isMaximized()) {
+    return;
+  }
+  await windowHandle.setSize(new LogicalSize(size.width, size.height));
 }
 
 export async function showAppWindow() {
