@@ -21,6 +21,9 @@ export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
   fontFamily: "Charter, Georgia, serif",
   fontSize: 16,
   maxWidth: 780,
+  tableFontSize: 14,
+  codeFontSize: 14.4,
+  badgeHeight: 22,
 };
 
 export const DEFAULT_BEHAVIOR_SETTINGS: BehaviorSettings = {
@@ -142,6 +145,30 @@ export function normalizeUserSettings(value: unknown): UserSettings {
         finiteNumber(preview.maxWidth, DEFAULT_PREVIEW_SETTINGS.maxWidth),
         420,
         1600,
+      ),
+      tableFontSize: clamp(
+        finiteNumber(
+          preview.tableFontSize,
+          DEFAULT_PREVIEW_SETTINGS.tableFontSize,
+        ),
+        10,
+        32,
+      ),
+      codeFontSize: clamp(
+        finiteNumber(
+          preview.codeFontSize,
+          DEFAULT_PREVIEW_SETTINGS.codeFontSize,
+        ),
+        10,
+        32,
+      ),
+      badgeHeight: clamp(
+        finiteNumber(
+          preview.badgeHeight,
+          DEFAULT_PREVIEW_SETTINGS.badgeHeight,
+        ),
+        16,
+        64,
       ),
     },
     behavior: {

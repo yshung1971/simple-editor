@@ -36,7 +36,10 @@ Saving that tab applies most settings immediately. Some settings, such as
   "preview": {
     "fontFamily": "Charter, Georgia, serif",
     "fontSize": 16,
-    "maxWidth": 780
+    "maxWidth": 780,
+    "tableFontSize": 14,
+    "codeFontSize": 14.4,
+    "badgeHeight": 22
   },
   "behavior": {
     "restoreUnsavedTabs": true,
@@ -90,6 +93,9 @@ Saving that tab applies most settings immediately. Some settings, such as
 | `preview.fontFamily` | CSS font-family string | `"Charter, Georgia, serif"` | Markdown preview font or font stack. |
 | `preview.fontSize` | `10` to `32` | `16` | Markdown preview font size in CSS pixels. |
 | `preview.maxWidth` | `420` to `1600` | `780` | Maximum Markdown content width in CSS pixels. |
+| `preview.tableFontSize` | `10` to `32` | `14` | Markdown table font size in CSS pixels. |
+| `preview.codeFontSize` | `10` to `32` | `14.4` | Inline and block code font size in CSS pixels. |
+| `preview.badgeHeight` | `16` to `64` | `22` | Height of shields.io badge images in CSS pixels. |
 
 ## Behavior Parameters
 

@@ -1636,6 +1636,9 @@ function App() {
           "--preview-font-family": previewSettings.fontFamily,
           "--preview-font-size": `${previewSettings.fontSize}px`,
           "--preview-max-width": `${previewSettings.maxWidth}px`,
+          "--preview-table-font-size": `${previewSettings.tableFontSize}px`,
+          "--preview-code-font-size": `${previewSettings.codeFontSize}px`,
+          "--preview-badge-height": `${previewSettings.badgeHeight}px`,
         } as CSSProperties
       }
       onDragOver={(event) => event.preventDefault()}

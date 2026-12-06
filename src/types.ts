@@ -36,6 +36,9 @@ export type PreviewSettings = {
   fontFamily: string;
   fontSize: number;
   maxWidth: number;
+  tableFontSize: number;
+  codeFontSize: number;
+  badgeHeight: number;
 };
 
 export type BehaviorSettings = {
