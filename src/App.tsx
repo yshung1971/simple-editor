@@ -1961,6 +1961,14 @@ function App() {
           className="window-drag-region"
           data-tauri-drag-region
           aria-hidden="true"
+          title={text.newFile}
+          onDoubleClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            closeTabList();
+            setMenuOpen(false);
+            createNewTab();
+          }}
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
