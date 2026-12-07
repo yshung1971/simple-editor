@@ -31,7 +31,8 @@ Saving that tab applies most settings immediately. Some settings, such as
     "fontSize": 14.5,
     "lineHeight": 1.65,
     "tabSize": 2,
-    "wordWrap": false
+    "wordWrap": false,
+    "lineNumbers": true
   },
   "preview": {
     "fontFamily": "Charter, Georgia, serif",
@@ -85,6 +86,7 @@ Saving that tab applies most settings immediately. Some settings, such as
 | `editor.lineHeight` | `1.1` to `2.4` | `1.65` | Unitless line-height multiplier. |
 | `editor.tabSize` | Integer `1` to `8` | `2` | Rendered tab width. Decimal input is rounded. |
 | `editor.wordWrap` | `true`, `false` | `false` | Enables or disables word wrapping. |
+| `editor.lineNumbers` | `true`, `false` | `true` | Shows or hides editor line numbers. It can also be toggled from the application menu. |
 
 ## Preview Parameters
 

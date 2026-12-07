@@ -50,6 +50,9 @@ explicit product instead.
 
 - UTF-8 text-file opening and saving
 - Native Windows open, Save As, and Open With integration
+- Common editor commands for find/replace, go to line, comments, line duplication,
+  line movement, and line deletion
+- Configurable line numbers and word wrapping
 - Multiple tabs with dirty-state indicators and middle-click closing
 - Searchable open-tabs picker for switching directly between files
 - Configurable tab drag-and-drop ordering and overflow navigation

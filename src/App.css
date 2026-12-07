@@ -213,7 +213,10 @@ button:focus-visible,
   left: 6px;
   z-index: 40;
   width: 214px;
+  max-height: calc(100vh - 48px);
   padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--surface-raised);

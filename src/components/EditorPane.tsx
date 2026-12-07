@@ -1,8 +1,16 @@
 import {
+  copyLineDown,
   defaultKeymap,
+  deleteLine,
   history,
   historyKeymap,
   indentWithTab,
+  moveLineDown,
+  moveLineUp,
+  redo,
+  selectAll,
+  toggleComment,
+  undo,
 } from "@codemirror/commands";
 import {
   bracketMatching,
@@ -12,7 +20,12 @@ import {
   indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import {
+  gotoLine,
+  highlightSelectionMatches,
+  openSearchPanel,
+  searchKeymap,
+} from "@codemirror/search";
 import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
@@ -39,8 +52,21 @@ import type { ThemeMode } from "../types";
 
 export type EditorPaneHandle = {
   getValue: () => string;
+  runCommand: (command: EditorCommand) => boolean;
   scrollToLine: (line: number) => void;
 };
+
+export type EditorCommand =
+  | "undo"
+  | "redo"
+  | "selectAll"
+  | "find"
+  | "goToLine"
+  | "toggleComment"
+  | "duplicateLine"
+  | "moveLineUp"
+  | "moveLineDown"
+  | "deleteLine";
 
 type EditorPaneProps = {
   value: string;
@@ -48,6 +74,7 @@ type EditorPaneProps = {
   themeMode: ThemeMode;
   wordWrap: boolean;
   tabSize: number;
+  showLineNumbers: boolean;
   initialCursor: number;
   initialScrollTop: number;
   onChange: (value: string) => void;
@@ -62,6 +89,35 @@ function themeExtensions(themeMode: ThemeMode) {
     return [oneDark];
   }
   return [syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
+}
+
+function lineNumberExtensions(showLineNumbers: boolean) {
+  return showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [];
+}
+
+function executeEditorCommand(view: EditorView, command: EditorCommand) {
+  switch (command) {
+    case "undo":
+      return undo(view);
+    case "redo":
+      return redo(view);
+    case "selectAll":
+      return selectAll(view);
+    case "find":
+      return openSearchPanel(view);
+    case "goToLine":
+      return gotoLine(view);
+    case "toggleComment":
+      return toggleComment(view);
+    case "duplicateLine":
+      return copyLineDown(view);
+    case "moveLineUp":
+      return moveLineUp(view);
+    case "moveLineDown":
+      return moveLineDown(view);
+    case "deleteLine":
+      return deleteLine(view);
+  }
 }
 
 function editorTheme(themeMode: ThemeMode) {
@@ -132,6 +188,7 @@ function EditorPaneComponent(
     themeMode,
     wordWrap,
     tabSize,
+    showLineNumbers,
     initialCursor,
     initialScrollTop,
     onChange,
@@ -147,6 +204,7 @@ function EditorPaneComponent(
   const themeCompartment = useRef(new Compartment());
   const languageCompartment = useRef(new Compartment());
   const formattingCompartment = useRef(new Compartment());
+  const lineNumbersCompartment = useRef(new Compartment());
   const pendingDocRef = useRef<Text | null>(null);
   const changeFrameRef = useRef<number | null>(null);
   const callbacksRef = useRef({
@@ -170,6 +228,15 @@ function EditorPaneComponent(
     () => ({
       getValue() {
         return viewRef.current?.state.doc.toString() ?? "";
+      },
+      runCommand(command) {
+        const view = viewRef.current;
+        if (!view) {
+          return false;
+        }
+        const handled = executeEditorCommand(view, command);
+        view.focus();
+        return handled;
       },
       scrollToLine(line) {
         const view = viewRef.current;
@@ -200,8 +267,9 @@ function EditorPaneComponent(
       doc: value,
       selection: { anchor: Math.min(initialCursor, value.length) },
       extensions: [
-        lineNumbers(),
-        highlightActiveLineGutter(),
+        lineNumbersCompartment.current.of(
+          lineNumberExtensions(showLineNumbers),
+        ),
         highlightSpecialChars(),
         history(),
         foldGutter({ openText: "⌄", closedText: "›" }),
@@ -222,6 +290,12 @@ function EditorPaneComponent(
               return true;
             },
           },
+          { key: "Mod-/", run: toggleComment },
+          { key: "Mod-g", run: gotoLine },
+          { key: "Shift-Alt-ArrowDown", run: copyLineDown },
+          { key: "Alt-ArrowUp", run: moveLineUp },
+          { key: "Alt-ArrowDown", run: moveLineDown },
+          { key: "Mod-Shift-k", run: deleteLine },
           indentWithTab,
           ...closeSearchKeys(),
           ...defaultKeymap,
@@ -321,6 +395,18 @@ function EditorPaneComponent(
     // The editor instance owns live state after mount; props update through compartments.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    view.dispatch({
+      effects: lineNumbersCompartment.current.reconfigure(
+        lineNumberExtensions(showLineNumbers),
+      ),
+    });
+  }, [showLineNumbers]);
 
   useEffect(() => {
     const view = viewRef.current;

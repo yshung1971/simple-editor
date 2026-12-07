@@ -7,6 +7,19 @@ export type AppText = {
   openFile: string;
   newFile: string;
   save: string;
+  saveAs: string;
+  undo: string;
+  redo: string;
+  selectAll: string;
+  findReplace: string;
+  goToLine: string;
+  toggleLineComment: string;
+  duplicateLine: string;
+  moveLineUp: string;
+  moveLineDown: string;
+  deleteLine: string;
+  showLineNumbers: string;
+  hideLineNumbers: string;
   settings: string;
   exit: string;
   useLightTheme: string;
@@ -71,6 +84,19 @@ const EN_TEXT: AppText = {
   openFile: "Open file",
   newFile: "New file",
   save: "Save",
+  saveAs: "Save As",
+  undo: "Undo",
+  redo: "Redo",
+  selectAll: "Select All",
+  findReplace: "Find and Replace",
+  goToLine: "Go to Line",
+  toggleLineComment: "Toggle Line Comment",
+  duplicateLine: "Duplicate Line",
+  moveLineUp: "Move Line Up",
+  moveLineDown: "Move Line Down",
+  deleteLine: "Delete Line",
+  showLineNumbers: "Show Line Numbers",
+  hideLineNumbers: "Hide Line Numbers",
   settings: "Settings",
   exit: "Exit",
   useLightTheme: "Use light theme",
@@ -139,6 +165,19 @@ const ZH_TW_TEXT: AppText = {
   openFile: "開啟檔案",
   newFile: "新增檔案",
   save: "儲存",
+  saveAs: "另存新檔",
+  undo: "復原",
+  redo: "重做",
+  selectAll: "全選",
+  findReplace: "尋找與取代",
+  goToLine: "前往行",
+  toggleLineComment: "切換行註解",
+  duplicateLine: "複製目前行",
+  moveLineUp: "向上移動行",
+  moveLineDown: "向下移動行",
+  deleteLine: "刪除目前行",
+  showLineNumbers: "顯示行號",
+  hideLineNumbers: "隱藏行號",
   settings: "設定",
   exit: "結束",
   useLightTheme: "使用淺色主題",

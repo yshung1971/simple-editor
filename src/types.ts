@@ -32,6 +32,7 @@ export type EditorSettings = {
   lineHeight: number;
   tabSize: number;
   wordWrap: boolean;
+  lineNumbers: boolean;
 };
 
 export type PreviewSettings = {

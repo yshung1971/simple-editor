@@ -12,7 +12,12 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
       uiLanguage: "invalid",
       splitPercent: 9,
       zoomLevel: -1,
-      editor: { fontSize: 999, tabSize: 0, wordWrap: "yes" },
+      editor: {
+        fontSize: 999,
+        tabSize: 0,
+        wordWrap: "yes",
+        lineNumbers: "yes",
+      },
       preview: { maxWidth: 10 },
       behavior: { instanceMode: "invalid" },
       window: { width: 1, height: 99999 },
@@ -26,6 +31,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
   assert.equal(settings.editor.fontSize, 32);
   assert.equal(settings.editor.tabSize, 1);
   assert.equal(settings.editor.wordWrap, false);
+  assert.equal(settings.editor.lineNumbers, true);
   assert.equal(settings.preview.maxWidth, 420);
   assert.equal(settings.behavior.instanceMode, "multi");
   assert.equal(settings.window.width, 640);
@@ -37,6 +43,22 @@ test("settings serialization is stable and ends with a newline", () => {
   const serialized = serializeUserSettings(settings);
   assert.equal(serialized.endsWith("\n"), true);
   assert.deepEqual(parseUserSettings(serialized), settings);
+});
+
+test("line numbers can be disabled without changing other editor settings", () => {
+  const settings = parseUserSettings(
+    JSON.stringify({
+      editor: {
+        lineNumbers: false,
+        tabSize: 4,
+        wordWrap: true,
+      },
+    }),
+  );
+
+  assert.equal(settings.editor.lineNumbers, false);
+  assert.equal(settings.editor.tabSize, 4);
+  assert.equal(settings.editor.wordWrap, true);
 });
 
 test("settings reject non-object JSON", () => {

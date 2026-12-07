@@ -15,6 +15,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   lineHeight: 1.65,
   tabSize: 2,
   wordWrap: false,
+  lineNumbers: true,
 };
 
 export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
@@ -122,6 +123,10 @@ export function normalizeUserSettings(value: unknown): UserSettings {
         ),
       ),
       wordWrap: booleanValue(editor.wordWrap, DEFAULT_EDITOR_SETTINGS.wordWrap),
+      lineNumbers: booleanValue(
+        editor.lineNumbers,
+        DEFAULT_EDITOR_SETTINGS.lineNumbers,
+      ),
     },
     preview: {
       fontFamily: fontFamily(

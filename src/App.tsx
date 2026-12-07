@@ -27,7 +27,11 @@ import {
   type CSSProperties,
 } from "react";
 import "./App.css";
-import { EditorPane, type EditorPaneHandle } from "./components/EditorPane";
+import {
+  EditorPane,
+  type EditorCommand,
+  type EditorPaneHandle,
+} from "./components/EditorPane";
 import type { MarkdownPreviewHandle } from "./components/MarkdownPreview";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
@@ -1909,6 +1913,46 @@ function App() {
   const contextMenuTab = contextMenu
     ? (tabs.find((tab) => tab.id === contextMenu.tabId) ?? null)
     : null;
+  const editorMenuItems: Array<{
+    command: EditorCommand;
+    label: string;
+    shortcut: string;
+  }> = [
+    { command: "undo", label: text.undo, shortcut: "Ctrl+Z" },
+    { command: "redo", label: text.redo, shortcut: "Ctrl+Y" },
+    { command: "selectAll", label: text.selectAll, shortcut: "Ctrl+A" },
+    { command: "find", label: text.findReplace, shortcut: "Ctrl+F" },
+    { command: "goToLine", label: text.goToLine, shortcut: "Ctrl+G" },
+    {
+      command: "toggleComment",
+      label: text.toggleLineComment,
+      shortcut: "Ctrl+/",
+    },
+    {
+      command: "duplicateLine",
+      label: text.duplicateLine,
+      shortcut: "Shift+Alt+Down",
+    },
+    {
+      command: "moveLineUp",
+      label: text.moveLineUp,
+      shortcut: "Alt+Up",
+    },
+    {
+      command: "moveLineDown",
+      label: text.moveLineDown,
+      shortcut: "Alt+Down",
+    },
+    {
+      command: "deleteLine",
+      label: text.deleteLine,
+      shortcut: "Ctrl+Shift+K",
+    },
+  ];
+  const runEditorCommand = (command: EditorCommand) => {
+    setMenuOpen(false);
+    editorPaneRef.current?.runCommand(command);
+  };
 
   return (
     <div
@@ -1994,6 +2038,54 @@ function App() {
               >
                 <span>{text.save}</span>
                 <kbd>Ctrl+S</kbd>
+              </button>
+              <button
+                className="menu-item"
+                type="button"
+                role="menuitem"
+                disabled={!activeTab}
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (activeTab) {
+                    void saveTab(activeTab.id, true);
+                  }
+                }}
+              >
+                <span>{text.saveAs}</span>
+                <kbd>Ctrl+Shift+S</kbd>
+              </button>
+              <div className="menu-separator" role="separator" />
+              {editorMenuItems.map(({ command, label, shortcut }) => (
+                <button
+                  key={command}
+                  className="menu-item"
+                  type="button"
+                  role="menuitem"
+                  disabled={!activeTab}
+                  onClick={() => runEditorCommand(command)}
+                >
+                  <span>{label}</span>
+                  <kbd>{shortcut}</kbd>
+                </button>
+              ))}
+              <div className="menu-separator" role="separator" />
+              <button
+                className="menu-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setEditorSettings((current) => ({
+                    ...current,
+                    lineNumbers: !current.lineNumbers,
+                  }));
+                }}
+              >
+                <span>
+                  {editorSettings.lineNumbers
+                    ? text.hideLineNumbers
+                    : text.showLineNumbers}
+                </span>
               </button>
               <div className="menu-separator" role="separator" />
               <button
@@ -2376,6 +2468,7 @@ function App() {
                 themeMode={themeMode}
                 wordWrap={editorSettings.wordWrap}
                 tabSize={editorSettings.tabSize}
+                showLineNumbers={editorSettings.lineNumbers}
                 initialCursor={activeTab.cursor}
                 initialScrollTop={activeTab.scrollTop}
                 onChange={(content) =>
