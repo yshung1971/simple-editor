@@ -681,6 +681,9 @@ function App() {
       closeTabList();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
+      if (contextMenuRef.current) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -1527,14 +1530,18 @@ function App() {
     if (!(target instanceof Element)) {
       return;
     }
-    const tabElement = target.closest<HTMLElement>(".tab[data-tab-id]");
+    const tabElement = target.closest<HTMLElement>(
+      ".tab[data-tab-id], .tab-list-item[data-tab-id]",
+    );
     if (!tabElement) {
       return;
     }
 
     event.preventDefault();
     event.stopPropagation();
-    closeTabList();
+    if (!tabElement.matches(".tab-list-item")) {
+      closeTabList();
+    }
     const tabId = tabElement.dataset.tabId;
     if (!tabId) {
       return;
@@ -2254,6 +2261,7 @@ function App() {
               filteredTabList.map((tab) => (
                 <button
                   key={tab.id}
+                  data-tab-id={tab.id}
                   className={`tab-list-item ${
                     tab.id === activeTabId ? "is-active" : ""
                   }`}
@@ -2262,6 +2270,18 @@ function App() {
                   aria-selected={tab.id === activeTabId}
                   title={displayPath(tab.path) || tab.name}
                   onClick={() => selectTabFromList(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      closeTab(tab.id);
+                    }
+                  }}
+                  onMouseDown={(event) => {
+                    if (event.button === 1) {
+                      event.preventDefault();
+                    }
+                  }}
                 >
                   <FileText
                     className="tab-list-file-icon"
