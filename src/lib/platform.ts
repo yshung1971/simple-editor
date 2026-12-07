@@ -140,20 +140,8 @@ export async function chooseSavePath(
     return suggestedName;
   }
 
-  const lowerName = suggestedName.toLowerCase();
-  const allFiles = { name: "All files", extensions: ["*"] };
-  const textFiles = { name: "Text", extensions: ["txt", "log"] };
-  const markdownFiles = { name: "Markdown", extensions: ["md", "markdown"] };
-  const filters =
-    lowerName.endsWith(".md") || lowerName.endsWith(".markdown")
-      ? [markdownFiles, textFiles, allFiles]
-      : lowerName.endsWith(".txt") || lowerName.endsWith(".log")
-        ? [textFiles, markdownFiles, allFiles]
-        : [allFiles, textFiles, markdownFiles];
-
   return save({
     defaultPath: suggestedName,
-    filters,
   });
 }
 

@@ -1238,7 +1238,9 @@ button:focus-visible,
   border-radius: 4px;
 }
 
-.markdown-preview img[src*="img.shields.io"] {
+.markdown-preview img[src*="img.shields.io"],
+.markdown-preview
+  img[src*="github.com"][src*="/actions/workflows/"][src*="/badge.svg"] {
   width: auto;
   height: var(--preview-badge-height, 22px);
   vertical-align: middle;
