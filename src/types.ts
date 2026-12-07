@@ -9,6 +9,8 @@ export type EditorTab = {
   content: string;
   savedContent: string;
   cursor: number;
+  line?: number;
+  column?: number;
   scrollTop: number;
   contentDeferred?: boolean;
 };
@@ -70,4 +72,3 @@ export type FilePayload = {
   name: string;
   content: string;
 };
-

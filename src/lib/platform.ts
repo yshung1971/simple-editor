@@ -7,10 +7,8 @@ import type {
   WindowSettings,
   WorkspaceSnapshot,
 } from "../types";
-import {
-  parseUserSettings,
-  serializeUserSettings,
-} from "./settings";
+import { parseUserSettings, serializeUserSettings } from "./settings";
+import { normalizeExternalUrl } from "./url";
 
 export const isTauriRuntime =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -50,7 +48,8 @@ function pickBrowserFile(): Promise<FilePayload | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".txt,.md,.markdown,.log,.json,.js,.jsx,.ts,.tsx,.css,.html,.py,.rs,.cpp,.c,.h,.hpp,.yaml,.yml,.sql,.sh,.bash,.ps1";
+    input.accept =
+      ".txt,.md,.markdown,.log,.json,.js,.jsx,.ts,.tsx,.css,.html,.py,.rs,.cpp,.c,.h,.hpp,.yaml,.yml,.sql,.sh,.bash,.ps1";
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) {
@@ -312,7 +311,9 @@ export async function renameFile(
 
 export async function revealFile(path: string) {
   if (!isTauriRuntime) {
-    throw new Error("Opening the containing folder is only available in the desktop app");
+    throw new Error(
+      "Opening the containing folder is only available in the desktop app",
+    );
   }
   const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
   await revealItemInDir(path);
@@ -379,26 +380,24 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
     const restored = candidates.sort(
       (left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0),
     )[0];
-    const tabs = (
-      await Promise.all(
-        restored.tabs.map(async (tab) => {
-          if (!tab.contentDeferred || !tab.path) {
-            return tab;
-          }
-          try {
-            const payload = await readFile(tab.path);
-            return {
-              ...tab,
-              content: payload.content,
-              savedContent: payload.content,
-              contentDeferred: false,
-            };
-          } catch {
-            return null;
-          }
-        }),
-      )
-    ).filter((tab): tab is EditorTab => tab !== null);
+    const tabs: EditorTab[] = [];
+    for (const tab of restored.tabs) {
+      if (!tab.contentDeferred || !tab.path) {
+        tabs.push(tab);
+        continue;
+      }
+      try {
+        const payload = await readFile(tab.path);
+        tabs.push({
+          ...tab,
+          content: payload.content,
+          savedContent: payload.content,
+          contentDeferred: false,
+        });
+      } catch {
+        // Skip files that disappeared while the workspace was closed.
+      }
+    }
     return { ...restored, tabs };
   } catch {
     return null;
@@ -454,9 +453,8 @@ export async function setWindowSize(size: WindowSettings) {
     return;
   }
 
-  const { getCurrentWindow, LogicalSize } = await import(
-    "@tauri-apps/api/window"
-  );
+  const { getCurrentWindow, LogicalSize } =
+    await import("@tauri-apps/api/window");
   const windowHandle = getCurrentWindow();
   if (await windowHandle.isMaximized()) {
     return;
@@ -474,12 +472,10 @@ export async function showAppWindow() {
 }
 
 export async function listenForWindowMetrics(
-  callback: (
-    state: {
-      maximized: boolean;
-      size: WindowSettings | null;
-    },
-  ) => void,
+  callback: (state: {
+    maximized: boolean;
+    size: WindowSettings | null;
+  }) => void,
 ): Promise<() => void> {
   if (!isTauriRuntime) {
     const emitBrowserSize = () => {
@@ -521,7 +517,7 @@ export async function listenForWindowMetrics(
 }
 
 export async function listenForWindowCloseRequest(
-  callback: (size: WindowSettings | null) => Promise<void>,
+  callback: (size: WindowSettings | null) => Promise<boolean>,
 ): Promise<() => void> {
   if (!isTauriRuntime) {
     return () => undefined;
@@ -531,11 +527,11 @@ export async function listenForWindowCloseRequest(
   const windowHandle = getCurrentWindow();
   let closing = false;
   return windowHandle.onCloseRequested(async (event) => {
+    event.preventDefault();
     if (closing) {
       return;
     }
     closing = true;
-    event.preventDefault();
     try {
       const [maximized, physicalSize, scaleFactor] = await Promise.all([
         windowHandle.isMaximized(),
@@ -543,7 +539,7 @@ export async function listenForWindowCloseRequest(
         windowHandle.scaleFactor(),
       ]);
       const logicalSize = physicalSize.toLogical(scaleFactor);
-      await callback(
+      const shouldClose = await callback(
         maximized
           ? null
           : {
@@ -551,8 +547,14 @@ export async function listenForWindowCloseRequest(
               height: Math.round(logicalSize.height),
             },
       );
-    } finally {
-      await windowHandle.destroy();
+      if (shouldClose) {
+        await windowHandle.destroy();
+      } else {
+        closing = false;
+      }
+    } catch (error) {
+      closing = false;
+      throw error;
     }
   });
 }
@@ -592,12 +594,16 @@ export async function listenForFileDrops(
 }
 
 export async function openExternalUrl(url: string) {
+  const normalizedUrl = normalizeExternalUrl(url, window.location.href);
+  if (!normalizedUrl) {
+    return;
+  }
+
   if (!isTauriRuntime) {
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(normalizedUrl, "_blank", "noopener,noreferrer");
     return;
   }
 
   const { openUrl } = await import("@tauri-apps/plugin-opener");
-  await openUrl(url);
+  await openUrl(normalizedUrl);
 }
-

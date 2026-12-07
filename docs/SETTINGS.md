@@ -102,7 +102,7 @@ Saving that tab applies most settings immediately. Some settings, such as
 | Parameter | Available values | Default | Description |
 | --- | --- | --- | --- |
 | `behavior.restoreUnsavedTabs` | `true`, `false` | `true` | Restores open tabs, unsaved content, cursor positions, and scroll positions after restart. |
-| `behavior.confirmOnClose` | `true`, `false` | `true` | Shows the unsaved-content confirmation before closing dirty tabs. |
+| `behavior.confirmOnClose` | `true`, `false` | `true` | Shows the unsaved-content confirmation before closing dirty tabs. App/window close always uses hot exit instead of this confirmation. |
 | `behavior.instanceMode` | `"single"`, `"multi"` | `"multi"` | `single` focuses the existing window and opens requested files as tabs. `multi` allows independent processes and windows. |
 
 `instanceMode` is read before the Tauri application starts. Completely close all
@@ -121,7 +121,9 @@ Simple Editor processes before changing between `single` and `multi`.
 - Saving the file from Simple Editor's Settings tab applies most UI settings immediately.
 - `behavior.instanceMode` requires a complete process restart.
 - Window dimensions are also persisted automatically when the window is closed.
+- App/window close writes the complete workspace before exiting, so unsaved
+  state is restored on the next launch.
 - If the settings tab is clean, Simple Editor synchronizes it with the current
-  `settings.json` content after a restart.
+  `settings.json` content when the window regains focus or when `F5` is used.
 - If `settings.json` changes outside Simple Editor while the app is running, the
-  app will not overwrite that external edit. Restart the app to reload it.
+  app preserves that external edit and reports a conflict before overwriting it.

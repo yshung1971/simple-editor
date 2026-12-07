@@ -1,11 +1,5 @@
 import { RotateCcw, Scan, ZoomIn, ZoomOut } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type WheelEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type WheelEvent } from "react";
 import type { ThemeMode } from "../types";
 
 const MIN_ZOOM = 0.35;
@@ -162,9 +156,7 @@ export function MermaidDiagram({
 
   const adjustZoom = (direction: -1 | 1) => {
     setZoom((current) =>
-      clampZoom(
-        Math.round((current + direction * ZOOM_STEP) * 100) / 100,
-      ),
+      clampZoom(Math.round((current + direction * ZOOM_STEP) * 100) / 100),
     );
   };
 

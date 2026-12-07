@@ -5,6 +5,7 @@ import {
   forwardRef,
   isValidElement,
   memo,
+  useDeferredValue,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -18,10 +19,7 @@ import rehypeHighlight from "rehype-highlight";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import {
-  openExternalUrl,
-  resolveMarkdownImage,
-} from "../lib/platform";
+import { openExternalUrl, resolveMarkdownImage } from "../lib/platform";
 import type { ThemeMode } from "../types";
 import { MermaidDiagram } from "./MermaidDiagram";
 
@@ -117,11 +115,7 @@ type MarkdownImageProps = ComponentProps<"img"> & {
   markdownPath: string | null;
 };
 
-function MarkdownImage({
-  markdownPath,
-  src,
-  ...props
-}: MarkdownImageProps) {
+function MarkdownImage({ markdownPath, src, ...props }: MarkdownImageProps) {
   const relativeSource =
     markdownPath && src && isRelativeImageSource(src)
       ? relativeImagePath(src)
@@ -177,9 +171,7 @@ function sourceLineAtClick(
   let nearestDistance = Number.POSITIVE_INFINITY;
   const anchors = preview.querySelectorAll<HTMLElement>(SOURCE_LINE_SELECTOR);
   for (const anchor of anchors) {
-    const distance = Math.abs(
-      anchor.getBoundingClientRect().top - clientY,
-    );
+    const distance = Math.abs(anchor.getBoundingClientRect().top - clientY);
     if (distance < nearestDistance) {
       nearest = anchor;
       nearestDistance = distance;
@@ -201,6 +193,7 @@ const MarkdownPreviewComponent = forwardRef<
   ref,
 ) {
   const previewRef = useRef<HTMLDivElement>(null);
+  const deferredContent = useDeferredValue(content);
   const components: Components = {
     pre: ({ children, ...props }) =>
       hasMermaidBlock(children) ? (
@@ -210,9 +203,9 @@ const MarkdownPreviewComponent = forwardRef<
       ),
     code: ({ className, children, ...props }) => {
       if (className?.split(" ").includes("language-mermaid")) {
-        const mermaidSourceLine = (
-          props as Record<string, unknown>
-        )["data-source-line"] as string | number | undefined;
+        const mermaidSourceLine = (props as Record<string, unknown>)[
+          "data-source-line"
+        ] as string | number | undefined;
         return (
           <MermaidDiagram
             chart={String(children).replace(/\n$/, "")}
@@ -258,20 +251,10 @@ const MarkdownPreviewComponent = forwardRef<
       );
     },
     input: ({ type, checked, ...props }: ComponentProps<"input">) => (
-      <input
-        {...props}
-        type={type}
-        checked={checked}
-        disabled
-        readOnly
-      />
+      <input {...props} type={type} checked={checked} disabled readOnly />
     ),
     img: ({ src, ...props }) => (
-      <MarkdownImage
-        {...props}
-        src={src}
-        markdownPath={sourcePath}
-      />
+      <MarkdownImage {...props} src={src} markdownPath={sourcePath} />
     ),
   };
 
@@ -284,9 +267,8 @@ const MarkdownPreviewComponent = forwardRef<
           return;
         }
 
-        const anchors = preview.querySelectorAll<HTMLElement>(
-          SOURCE_LINE_SELECTOR,
-        );
+        const anchors =
+          preview.querySelectorAll<HTMLElement>(SOURCE_LINE_SELECTOR);
         let target: HTMLElement | null = null;
         let targetLine = 0;
 
@@ -358,7 +340,7 @@ const MarkdownPreviewComponent = forwardRef<
           ]}
           components={components}
         >
-          {content}
+          {deferredContent}
         </ReactMarkdown>
       </div>
     </div>
@@ -366,4 +348,3 @@ const MarkdownPreviewComponent = forwardRef<
 });
 
 export const MarkdownPreview = memo(MarkdownPreviewComponent);
-

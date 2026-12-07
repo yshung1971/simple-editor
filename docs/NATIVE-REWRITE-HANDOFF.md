@@ -197,8 +197,8 @@ single-instance mechanism, if `single` mode is implemented.
 - Confirmation offers:
   - Cancel
   - Close without saving
-- App/window close does not use the tab-close confirmation; unsaved work is
-  restored from the workspace session instead
+- App/window close does not use the tab-close confirmation; it flushes the
+  complete workspace session and hot-exits only after the write succeeds
 - Last closed tab falls back to the next available nearby tab
 - Closing the final tab shows the empty-state screen
 - Empty state offers Open File and New File
@@ -234,6 +234,7 @@ The tab right-click menu contains:
 - Close Saved Tabs
 - Copy Full Path
 - Open Containing Folder
+- Reload from Disk
 - Rename
 
 Path actions are disabled for unsaved untitled tabs.
@@ -574,6 +575,7 @@ Application shortcuts:
 | `Ctrl+-` | Zoom out |
 | `Ctrl+0` | Reset zoom |
 | `F2` | Rename active tab |
+| `F5` | Reload active file from disk |
 | `Alt+F4` | Close window |
 
 Menu and dialog behavior:

@@ -13,7 +13,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
   EditorView,
@@ -38,6 +38,7 @@ import { languageExtension } from "../lib/languages";
 import type { ThemeMode } from "../types";
 
 export type EditorPaneHandle = {
+  getValue: () => string;
   scrollToLine: (line: number) => void;
 };
 
@@ -50,8 +51,8 @@ type EditorPaneProps = {
   initialCursor: number;
   initialScrollTop: number;
   onChange: (value: string) => void;
-  onCursorChange: (cursor: number) => void;
-  onContentClick: (cursor: number) => void;
+  onCursorChange: (cursor: number, line: number, column: number) => void;
+  onContentClick: (cursor: number, line: number) => void;
   onScrollChange: (scrollTop: number) => void;
   onSave: () => void;
 };
@@ -146,6 +147,8 @@ function EditorPaneComponent(
   const themeCompartment = useRef(new Compartment());
   const languageCompartment = useRef(new Compartment());
   const formattingCompartment = useRef(new Compartment());
+  const pendingDocRef = useRef<Text | null>(null);
+  const changeFrameRef = useRef<number | null>(null);
   const callbacksRef = useRef({
     onChange,
     onCursorChange,
@@ -165,6 +168,9 @@ function EditorPaneComponent(
   useImperativeHandle(
     ref,
     () => ({
+      getValue() {
+        return viewRef.current?.state.doc.toString() ?? "";
+      },
       scrollToLine(line) {
         const view = viewRef.current;
         if (!view) {
@@ -240,18 +246,35 @@ function EditorPaneComponent(
               y: event.clientY,
             });
             if (cursor !== null) {
-              callbacksRef.current.onContentClick(cursor);
+              callbacksRef.current.onContentClick(
+                cursor,
+                view.state.doc.lineAt(cursor).number,
+              );
             }
             return false;
           },
         }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            callbacksRef.current.onChange(update.state.doc.toString());
+            pendingDocRef.current = update.state.doc;
+            if (changeFrameRef.current === null) {
+              changeFrameRef.current = requestAnimationFrame(() => {
+                changeFrameRef.current = null;
+                const pending = pendingDocRef.current;
+                pendingDocRef.current = null;
+                if (pending) {
+                  callbacksRef.current.onChange(pending.toString());
+                }
+              });
+            }
           }
           if (update.selectionSet) {
+            const cursor = update.state.selection.main.head;
+            const line = update.state.doc.lineAt(cursor);
             callbacksRef.current.onCursorChange(
-              update.state.selection.main.head,
+              cursor,
+              line.number,
+              cursor - line.from + 1,
             );
           }
         }),
@@ -267,6 +290,13 @@ function EditorPaneComponent(
     requestAnimationFrame(() => {
       view.scrollDOM.scrollTop = initialScrollTop;
       view.focus();
+      const cursor = view.state.selection.main.head;
+      const line = view.state.doc.lineAt(cursor);
+      callbacksRef.current.onCursorChange(
+        cursor,
+        line.number,
+        cursor - line.from + 1,
+      );
     });
 
     const handleScroll = () => {
@@ -275,10 +305,21 @@ function EditorPaneComponent(
     view.scrollDOM.addEventListener("scroll", handleScroll, { passive: true });
 
     return () => {
+      if (changeFrameRef.current !== null) {
+        cancelAnimationFrame(changeFrameRef.current);
+        changeFrameRef.current = null;
+        const pending = pendingDocRef.current;
+        pendingDocRef.current = null;
+        if (pending) {
+          callbacksRef.current.onChange(pending.toString());
+        }
+      }
       view.scrollDOM.removeEventListener("scroll", handleScroll);
       view.destroy();
       viewRef.current = null;
     };
+    // The editor instance owns live state after mount; props update through compartments.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -303,9 +344,7 @@ function EditorPaneComponent(
       return;
     }
     view.dispatch({
-      effects: languageCompartment.current.reconfigure(
-        languageExtension(name),
-      ),
+      effects: languageCompartment.current.reconfigure(languageExtension(name)),
     });
   }, [name]);
 
@@ -315,9 +354,7 @@ function EditorPaneComponent(
       return;
     }
     view.dispatch({
-      effects: themeCompartment.current.reconfigure(
-        themeExtensions(themeMode),
-      ),
+      effects: themeCompartment.current.reconfigure(themeExtensions(themeMode)),
     });
   }, [themeMode]);
 
@@ -359,4 +396,3 @@ function closeSearchKeys() {
     },
   ];
 }
-

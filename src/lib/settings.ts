@@ -42,9 +42,7 @@ function clamp(value: number, minimum: number, maximum: number) {
 }
 
 function finiteNumber(value: unknown, fallback: number) {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : fallback;
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
 function booleanValue(value: unknown, fallback: boolean) {
@@ -65,9 +63,7 @@ function record(value: unknown) {
     : {};
 }
 
-export function createDefaultUserSettings(
-  themeMode: ThemeMode,
-): UserSettings {
+export function createDefaultUserSettings(themeMode: ThemeMode): UserSettings {
   return {
     version: 5,
     uiLanguage: "en",
@@ -92,8 +88,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     root.themeMode === "light" || root.themeMode === "dark"
       ? root.themeMode
       : "dark";
-  const uiLanguage: UiLanguage =
-    root.uiLanguage === "zh-TW" ? "zh-TW" : "en";
+  const uiLanguage: UiLanguage = root.uiLanguage === "zh-TW" ? "zh-TW" : "en";
   const instanceMode: InstanceMode =
     behavior.instanceMode === "single" ? "single" : "multi";
 
@@ -126,10 +121,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
           8,
         ),
       ),
-      wordWrap: booleanValue(
-        editor.wordWrap,
-        DEFAULT_EDITOR_SETTINGS.wordWrap,
-      ),
+      wordWrap: booleanValue(editor.wordWrap, DEFAULT_EDITOR_SETTINGS.wordWrap),
     },
     preview: {
       fontFamily: fontFamily(
@@ -163,10 +155,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
         32,
       ),
       badgeHeight: clamp(
-        finiteNumber(
-          preview.badgeHeight,
-          DEFAULT_PREVIEW_SETTINGS.badgeHeight,
-        ),
+        finiteNumber(preview.badgeHeight, DEFAULT_PREVIEW_SETTINGS.badgeHeight),
         16,
         64,
       ),
@@ -185,20 +174,14 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     window: {
       width: Math.round(
         clamp(
-          finiteNumber(
-            windowSettings.width,
-            DEFAULT_WINDOW_SETTINGS.width,
-          ),
+          finiteNumber(windowSettings.width, DEFAULT_WINDOW_SETTINGS.width),
           640,
           10000,
         ),
       ),
       height: Math.round(
         clamp(
-          finiteNumber(
-            windowSettings.height,
-            DEFAULT_WINDOW_SETTINGS.height,
-          ),
+          finiteNumber(windowSettings.height, DEFAULT_WINDOW_SETTINGS.height),
           480,
           10000,
         ),

@@ -53,6 +53,7 @@ export type AppText = {
   hasExternalChanges: string;
   reloadAndLoseChanges: string;
   keepEditorChanges: string;
+  overwriteFile: string;
   closeWithoutSaving: string;
   closeWithoutSavingAction: string;
   closeTabsWithoutSaving: string;
@@ -117,6 +118,7 @@ const EN_TEXT: AppText = {
     "changed outside Simple Editor and also has unsaved edits here.",
   reloadAndLoseChanges: "Reload from disk",
   keepEditorChanges: "Keep my changes",
+  overwriteFile: "Overwrite File",
   closeWithoutSaving: "Close without saving?",
   closeWithoutSavingAction: "Close without saving",
   closeTabsWithoutSaving: "Close tabs without saving?",
@@ -183,12 +185,12 @@ const ZH_TW_TEXT: AppText = {
   hasExternalChanges: "已在外部被修改，且目前分頁也有未儲存的變更。",
   reloadAndLoseChanges: "從磁碟重新載入",
   keepEditorChanges: "保留編輯器內容",
+  overwriteFile: "覆寫檔案",
   closeWithoutSaving: "要在未儲存的情況下關閉嗎？",
   closeWithoutSavingAction: "不儲存並關閉",
   closeTabsWithoutSaving: "要在未儲存的情況下關閉分頁嗎？",
   hasUnsavedChanges: "有未儲存的變更。",
-  unsavedTabCount: (count) =>
-    `${count} 個分頁有未儲存的變更。`,
+  unsavedTabCount: (count) => `${count} 個分頁有未儲存的變更。`,
   cancelClose: "取消關閉",
   cancel: "取消",
   loading: "正在開啟編輯器...",

@@ -97,4 +97,3 @@ export function languageLabel(name: string) {
   };
   return labels[extension] ?? "Plain Text";
 }
-

@@ -1,6 +1,7 @@
 use base64::Engine as _;
 use serde::Serialize;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
@@ -23,6 +24,34 @@ struct PendingInstanceFiles(Mutex<Vec<String>>);
 
 fn command_error(context: &str, error: impl std::fmt::Display) -> String {
     format!("{context}: {error}")
+}
+
+fn atomic_write_text(path: &Path, content: &str) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("Could not resolve parent folder for {}", path.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|error| command_error("Could not create destination folder", error))?;
+
+    let mut temp =
+        tempfile::NamedTempFile::new_in(parent).map_err(|error| {
+            command_error("Could not create temporary file", error)
+        })?;
+    if let Ok(metadata) = fs::metadata(path) {
+        temp.as_file()
+            .set_permissions(metadata.permissions())
+            .map_err(|error| {
+                command_error("Could not preserve file permissions", error)
+            })?;
+    }
+    temp.write_all(content.as_bytes())
+        .map_err(|error| command_error("Could not write temporary file", error))?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| command_error("Could not flush temporary file", error))?;
+    temp.persist(path)
+        .map_err(|error| command_error("Could not replace text file", error.error))?;
+    Ok(())
 }
 
 fn single_instance_enabled() -> bool {
@@ -144,11 +173,7 @@ fn read_text_file(path: String) -> Result<TextFilePayload, String> {
 #[tauri::command]
 fn write_text_file(path: String, content: String) -> Result<(), String> {
     let target = Path::new(&path);
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| command_error("Could not create destination folder", error))?;
-    }
-    fs::write(target, content)
+    atomic_write_text(target, &content)
         .map_err(|error| command_error("Could not write UTF-8 text file", error))
 }
 
@@ -226,7 +251,7 @@ fn read_markdown_image(markdown_path: String, source: String) -> Result<String, 
 #[tauri::command]
 fn save_session(app: AppHandle, content: String) -> Result<(), String> {
     let path = session_path(&app)?;
-    fs::write(&path, content)
+    atomic_write_text(&path, &content)
         .map_err(|error| command_error("Could not persist editor workspace", error))
 }
 
@@ -244,7 +269,7 @@ fn load_session(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 fn save_settings(app: AppHandle, content: String) -> Result<(), String> {
     let path = settings_path(&app)?;
-    fs::write(&path, content)
+    atomic_write_text(&path, &content)
         .map_err(|error| command_error("Could not persist editor settings", error))
 }
 
@@ -263,7 +288,7 @@ fn load_settings(app: AppHandle) -> Result<Option<String>, String> {
 fn prepare_settings_file(app: AppHandle, content: String) -> Result<TextFilePayload, String> {
     let path = settings_path(&app)?;
     if !path.exists() {
-        fs::write(&path, content)
+        atomic_write_text(&path, &content)
             .map_err(|error| command_error("Could not initialize settings file", error))?;
     }
 
@@ -362,5 +387,50 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Simple Editor");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_text_creates_and_replaces_a_file() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("note.md");
+
+        atomic_write_text(&path, "first").expect("initial write");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first");
+
+        atomic_write_text(&path, "second").expect("replacement write");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "second");
+        assert!(
+            fs::read_dir(directory.path())
+                .unwrap()
+                .all(|entry| entry.unwrap().path() == path)
+        );
+    }
+
+    #[test]
+    fn canonical_file_arguments_keeps_only_existing_files() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let file = directory.path().join("note.txt");
+        fs::write(&file, "content").expect("test file");
+        let missing = directory.path().join("missing.txt");
+
+        let result = canonical_file_arguments(
+            vec![
+                "--flag".to_string(),
+                file.to_string_lossy().into_owned(),
+                missing.to_string_lossy().into_owned(),
+            ],
+            Some(directory.path()),
+        );
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(
+            PathBuf::from(&result[0]),
+            fs::canonicalize(file).unwrap()
+        );
+    }
 }
 

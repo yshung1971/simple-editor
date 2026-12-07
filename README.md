@@ -62,7 +62,8 @@ explicit product instead.
 - Mermaid diagrams with automatic accent colors and zoom controls
 - Click-to-sync navigation between the Markdown source and preview
 - Resizable editor/preview split
-- Recover unsaved tabs, content, cursor positions, and scroll positions
+- Hot exit restores tabs, content, cursor positions, and scroll positions
+- Detect external file changes and reload with `F5` or the tab context menu
 - Light and dark themes
 - Browser-style zoom with `Ctrl++`, `Ctrl+-`, and `Ctrl+0`
 - Configurable single-instance or multi-instance behavior
@@ -131,7 +132,10 @@ executable limit.
 ### Validation
 
 ```powershell
+npm run test
 npm run check
+npm run lint
+npm run format:check
 npm run build
 ```
 
@@ -184,7 +188,8 @@ Editor 的做法，是直接把這個窄而明確的需求做成獨立程式。
 - Mermaid 圖表、自動配色與縮放控制
 - Markdown 原文與 Preview 的點擊雙向同步
 - 可調整 Editor／Preview 分割比例
-- 恢復未存分頁、內容、游標位置與捲動位置
+- Hot exit 會恢復分頁、內容、游標位置與捲動位置
+- 偵測外部檔案變更，可用 `F5` 或分頁右鍵選單重新載入
 - Light／dark theme
 - 使用 `Ctrl++`、`Ctrl+-`、`Ctrl+0` 的瀏覽器式縮放
 - 可設定 single-instance 或 multi-instance 行為
@@ -250,7 +255,10 @@ Windows release build 會在 GitHub Actions 執行，並限制 portable EXE 必�
 ### 驗證
 
 ```powershell
+npm run test
 npm run check
+npm run lint
+npm run format:check
 npm run build
 ```
 
