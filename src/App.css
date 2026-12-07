@@ -974,6 +974,70 @@ button:focus-visible,
   color: var(--text-primary);
 }
 
+.cm-editor .cm-panel.cm-goto-line {
+  position: relative;
+  padding: 9px 42px 9px 10px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.cm-editor .cm-panel.cm-goto-line form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.cm-editor .cm-panel.cm-goto-line label {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.cm-editor .cm-panel.cm-goto-line input {
+  width: 112px;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cm-editor .cm-panel.cm-goto-line button {
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cm-editor .cm-panel.cm-goto-line button.cm-dialog-close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.cm-editor .cm-panel.cm-goto-line button.cm-dialog-close:hover {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+}
+
 .cm-button {
   background-image: none !important;
 }

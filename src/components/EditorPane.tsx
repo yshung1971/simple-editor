@@ -95,6 +95,54 @@ function lineNumberExtensions(showLineNumbers: boolean) {
   return showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [];
 }
 
+function toggleFallbackLineComment(view: EditorView) {
+  const { state } = view;
+  const lineNumbers = new Set<number>();
+
+  for (const range of state.selection.ranges) {
+    const fromLine = state.doc.lineAt(range.from);
+    const endPosition =
+      range.to > range.from && range.to === state.doc.lineAt(range.to).from
+        ? range.to - 1
+        : range.to;
+    const toLine = state.doc.lineAt(endPosition);
+    for (let number = fromLine.number; number <= toLine.number; number += 1) {
+      lineNumbers.add(number);
+    }
+  }
+
+  const lines = Array.from(lineNumbers)
+    .sort((left, right) => left - right)
+    .map((number) => state.doc.line(number));
+  const linePrefix = (text: string) =>
+    text.slice(/^\s*/.exec(text)?.[0].length);
+  const allCommented = lines.every((line) =>
+    linePrefix(line.text).startsWith("//"),
+  );
+  const changes = lines.map((line) => {
+    const indent = /^\s*/.exec(line.text)?.[0].length ?? 0;
+    if (allCommented) {
+      const removalLength =
+        line.text.slice(indent, indent + 3) === "// " ? 3 : 2;
+      return {
+        from: line.from + indent,
+        to: line.from + indent + removalLength,
+        insert: "",
+      };
+    }
+    return {
+      from: line.from + indent,
+      insert: "// ",
+    };
+  });
+
+  view.dispatch({
+    changes,
+    scrollIntoView: true,
+  });
+  return true;
+}
+
 function executeEditorCommand(view: EditorView, command: EditorCommand) {
   switch (command) {
     case "undo":
@@ -108,7 +156,7 @@ function executeEditorCommand(view: EditorView, command: EditorCommand) {
     case "goToLine":
       return gotoLine(view);
     case "toggleComment":
-      return toggleComment(view);
+      return toggleComment(view) || toggleFallbackLineComment(view);
     case "duplicateLine":
       return copyLineDown(view);
     case "moveLineUp":

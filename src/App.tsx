@@ -2236,6 +2236,24 @@ function App() {
                           : text.showLineNumbers}
                       </span>
                     </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        setEditorSettings((current) => ({
+                          ...current,
+                          wordWrap: !current.wordWrap,
+                        }));
+                      }}
+                    >
+                      <span>
+                        {editorSettings.wordWrap
+                          ? text.disableWordWrap
+                          : text.enableWordWrap}
+                      </span>
+                    </button>
                   </div>
                 ) : null}
               </div>
