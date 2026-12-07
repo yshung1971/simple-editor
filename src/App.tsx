@@ -42,6 +42,7 @@ import {
   closeAppWindow,
   copyText,
   displayPath,
+  isTauriRuntime,
   listenForFileDrops,
   listenForSingleInstanceOpenFiles,
   listenForWindowCloseRequest,
@@ -193,6 +194,12 @@ function App() {
   );
   const [settingsFilePath, setSettingsFilePath] = useState<string | null>(null);
   const [pendingCloseTabIds, setPendingCloseTabIds] = useState<string[]>([]);
+  const [pendingExternalReload, setPendingExternalReload] = useState<{
+    tabId: string;
+    path: string;
+    name: string;
+    content: string;
+  } | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
@@ -234,6 +241,9 @@ function App() {
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
   const firstTabContextMenuItemRef = useRef<HTMLButtonElement>(null);
   const cancelCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const keepExternalChangesButtonRef = useRef<HTMLButtonElement>(null);
+  const dismissedExternalContentRef = useRef<Map<string, string>>(new Map());
+  const pendingExternalReloadRef = useRef(pendingExternalReload);
   const tabPointerDragRef = useRef<{
     pointerId: number;
     sourceId: string;
@@ -255,6 +265,7 @@ function App() {
 
   activeTabIdRef.current = activeTabId;
   tabsRef.current = tabs;
+  pendingExternalReloadRef.current = pendingExternalReload;
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) ?? null,
@@ -1161,6 +1172,10 @@ function App() {
             ? serializeUserSettings(parsedSettings)
             : tab.content;
         await writeFile(path, content);
+        dismissedExternalContentRef.current.delete(tabId);
+        if (pendingExternalReloadRef.current?.tabId === tabId) {
+          setPendingExternalReload(null);
+        }
         if (isSettingsFile) {
           lastSettingsContentRef.current = content;
         }
@@ -1189,10 +1204,180 @@ function App() {
     [applyUserSettings, settingsFilePath, showError],
   );
 
+  const applyDiskPayloadToTab = useCallback(
+    (tabId: string, payload: { path: string; name: string; content: string }) => {
+      dismissedExternalContentRef.current.delete(tabId);
+      setPendingExternalReload((current) =>
+        current?.tabId === tabId ? null : current,
+      );
+      const isSettingsFile =
+        settingsFilePath !== null && samePath(payload.path, settingsFilePath);
+      if (isSettingsFile) {
+        lastSettingsContentRef.current = payload.content;
+        try {
+          const parsedSettings = parseUserSettings(payload.content);
+          applyUserSettings(parsedSettings);
+        } catch {
+          // Keep current settings if externally edited JSON is invalid.
+        }
+      }
+      setTabs((current) =>
+        current.map((candidate) => {
+          if (candidate.id !== tabId) {
+            return candidate;
+          }
+          return {
+            ...candidate,
+            path: payload.path,
+            name: payload.name,
+            content: payload.content,
+            savedContent: payload.content,
+            cursor: Math.min(candidate.cursor, payload.content.length),
+          };
+        }),
+      );
+    },
+    [applyUserSettings, settingsFilePath],
+  );
+
+  const syncTabWithDisk = useCallback(
+    async (tabId: string, options?: { manual?: boolean }) => {
+      if (!isTauriRuntime) {
+        return;
+      }
+      const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
+      if (!tab?.path) {
+        return;
+      }
+      const manual = Boolean(options?.manual);
+
+      try {
+        const payload = await readFile(tab.path);
+        const latest = tabsRef.current.find(
+          (candidate) => candidate.id === tabId,
+        );
+        if (!latest || !samePath(latest.path, tab.path)) {
+          return;
+        }
+
+        if (
+          !manual &&
+          payload.content === latest.savedContent &&
+          payload.content === latest.content
+        ) {
+          dismissedExternalContentRef.current.delete(tabId);
+          return;
+        }
+
+        if (!isDirty(latest)) {
+          if (payload.content !== latest.content) {
+            applyDiskPayloadToTab(tabId, payload);
+          } else {
+            dismissedExternalContentRef.current.delete(tabId);
+          }
+          return;
+        }
+
+        if (!manual && payload.content === latest.savedContent) {
+          return;
+        }
+        if (
+          !manual &&
+          dismissedExternalContentRef.current.get(tabId) === payload.content
+        ) {
+          return;
+        }
+        if (
+          !manual &&
+          pendingExternalReloadRef.current?.tabId === tabId &&
+          pendingExternalReloadRef.current.content === payload.content
+        ) {
+          return;
+        }
+
+        setPendingExternalReload({
+          tabId,
+          path: payload.path,
+          name: payload.name,
+          content: payload.content,
+        });
+      } catch (error) {
+        if (manual) {
+          showError(`Could not reload ${tab.name}: ${String(error)}`);
+        }
+      }
+    },
+    [applyDiskPayloadToTab, showError],
+  );
+
+  const cancelExternalReload = useCallback(() => {
+    const pending = pendingExternalReloadRef.current;
+    if (pending) {
+      dismissedExternalContentRef.current.set(pending.tabId, pending.content);
+    }
+    setPendingExternalReload(null);
+  }, []);
+
+  const confirmExternalReload = useCallback(() => {
+    const pending = pendingExternalReloadRef.current;
+    if (!pending) {
+      return;
+    }
+    applyDiskPayloadToTab(pending.tabId, pending);
+  }, [applyDiskPayloadToTab]);
+
+  useEffect(() => {
+    if (!ready || !isTauriRuntime) {
+      return;
+    }
+    if (activeTabId) {
+      void syncTabWithDisk(activeTabId);
+    }
+  }, [activeTabId, ready, syncTabWithDisk]);
+
+  useEffect(() => {
+    if (!ready || !isTauriRuntime) {
+      return;
+    }
+
+    const checkOpenTabs = () => {
+      const activeId = activeTabIdRef.current;
+      if (activeId) {
+        void syncTabWithDisk(activeId);
+      }
+      for (const tab of tabsRef.current) {
+        if (tab.id !== activeId && tab.path && !isDirty(tab)) {
+          void syncTabWithDisk(tab.id);
+        }
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        checkOpenTabs();
+      }
+    };
+
+    window.addEventListener("focus", checkOpenTabs);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", checkOpenTabs);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [ready, syncTabWithDisk]);
+
   const removeTabs = useCallback((tabIds: string[]) => {
     const ids = new Set(tabIds);
     if (ids.size === 0) {
       return;
+    }
+    for (const id of ids) {
+      dismissedExternalContentRef.current.delete(id);
+    }
+    if (
+      pendingExternalReloadRef.current &&
+      ids.has(pendingExternalReloadRef.current.tabId)
+    ) {
+      setPendingExternalReload(null);
     }
     const current = tabsRef.current;
     const firstRemovedIndex = current.findIndex((tab) => ids.has(tab.id));
@@ -1386,8 +1571,31 @@ function App() {
   }, [cancelPendingClose, pendingCloseTabIds]);
 
   useEffect(() => {
+    if (!pendingExternalReload) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      keepExternalChangesButtonRef.current?.focus();
+    });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (pendingCloseTabIds.length > 0) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelExternalReload();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [cancelExternalReload, pendingExternalReload]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (pendingCloseTabIds.length > 0 || pendingExternalReload) {
         return;
       }
       const modifier = event.ctrlKey || event.metaKey;
@@ -1397,6 +1605,17 @@ function App() {
           event.stopPropagation();
           beginTabRename(activeTabIdRef.current);
           return;
+        }
+        if (event.key === "F5" && activeTabIdRef.current) {
+          const active = tabsRef.current.find(
+            (candidate) => candidate.id === activeTabIdRef.current,
+          );
+          if (active?.path) {
+            event.preventDefault();
+            event.stopPropagation();
+            void syncTabWithDisk(active.id, { manual: true });
+            return;
+          }
         }
         const target = event.target;
         if (
@@ -1487,7 +1706,9 @@ function App() {
     openFilePicker,
     openSettingsFile,
     pendingCloseTabIds,
+    pendingExternalReload,
     saveTab,
+    syncTabWithDisk,
   ]);
 
   const onBrowserDrop = async (event: React.DragEvent) => {
@@ -1548,7 +1769,7 @@ function App() {
     }
 
     const menuWidth = 214;
-    const menuHeight = 294;
+    const menuHeight = 330;
     setMenuOpen(false);
     setActiveTabId(tabId);
     setPreviewVisible(
@@ -1601,6 +1822,11 @@ function App() {
         void revealFile(tab.path).catch((error) => {
           showError(`Could not open the containing folder: ${String(error)}`);
         });
+      } else if (action === "reload-disk") {
+        if (!tab.path) {
+          return;
+        }
+        void syncTabWithDisk(tabId, { manual: true });
       } else if (action === "rename") {
         beginTabRename(tabId);
       }
@@ -1610,6 +1836,7 @@ function App() {
       closeTab,
       requestCloseTabs,
       showError,
+      syncTabWithDisk,
     ],
   );
 
@@ -2385,6 +2612,18 @@ function App() {
           >
             <span>{text.openContainingFolder}</span>
           </button>
+          <button
+            className="context-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={!contextMenuTab?.path}
+            onClick={() =>
+              onTabContextAction("reload-disk", contextMenu.tabId)
+            }
+          >
+            <span>{text.reloadFromDisk}</span>
+            <kbd>F5</kbd>
+          </button>
           <div className="context-menu-separator" role="separator" />
           <button
             className="context-menu-item"
@@ -2456,6 +2695,58 @@ function App() {
               </button>
               <button className="danger-button" onClick={confirmPendingClose}>
                 {text.closeWithoutSavingAction}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingExternalReload ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.button === 0 && event.target === event.currentTarget) {
+              cancelExternalReload();
+            }
+          }}
+        >
+          <div
+            className="confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reload-dialog-title"
+            aria-describedby="reload-dialog-description"
+          >
+            <div className="confirm-dialog-heading">
+              <span className="confirm-dialog-icon">
+                <TriangleAlert size={18} strokeWidth={1.8} />
+              </span>
+              <div className="confirm-dialog-copy">
+                <h2 id="reload-dialog-title">{text.reloadModifiedTitle}</h2>
+                <p id="reload-dialog-description">
+                  <strong>{pendingExternalReload.name}</strong>{" "}
+                  {text.hasExternalChanges}
+                </p>
+              </div>
+              <button
+                className="dialog-close-button"
+                onClick={cancelExternalReload}
+                title={text.keepEditorChanges}
+                aria-label={text.keepEditorChanges}
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            </div>
+            <div className="confirm-dialog-actions">
+              <button
+                className="secondary-button"
+                ref={keepExternalChangesButtonRef}
+                onClick={cancelExternalReload}
+              >
+                {text.keepEditorChanges}
+              </button>
+              <button className="danger-button" onClick={confirmExternalReload}>
+                {text.reloadAndLoseChanges}
               </button>
             </div>
           </div>

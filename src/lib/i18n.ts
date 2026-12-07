@@ -47,7 +47,12 @@ export type AppText = {
   closeSavedTabs: string;
   copyFullPath: string;
   openContainingFolder: string;
+  reloadFromDisk: string;
   rename: string;
+  reloadModifiedTitle: string;
+  hasExternalChanges: string;
+  reloadAndLoseChanges: string;
+  keepEditorChanges: string;
   closeWithoutSaving: string;
   closeWithoutSavingAction: string;
   closeTabsWithoutSaving: string;
@@ -105,7 +110,13 @@ const EN_TEXT: AppText = {
   closeSavedTabs: "Close Saved Tabs",
   copyFullPath: "Copy Full Path",
   openContainingFolder: "Open Containing Folder",
+  reloadFromDisk: "Reload from Disk",
   rename: "Rename",
+  reloadModifiedTitle: "File changed on disk",
+  hasExternalChanges:
+    "changed outside Simple Editor and also has unsaved edits here.",
+  reloadAndLoseChanges: "Reload from disk",
+  keepEditorChanges: "Keep my changes",
   closeWithoutSaving: "Close without saving?",
   closeWithoutSavingAction: "Close without saving",
   closeTabsWithoutSaving: "Close tabs without saving?",
@@ -166,7 +177,12 @@ const ZH_TW_TEXT: AppText = {
   closeSavedTabs: "關閉已儲存的項目",
   copyFullPath: "複製完整路徑",
   openContainingFolder: "開啟檔案所在之資料夾",
+  reloadFromDisk: "從磁碟重新載入",
   rename: "重新命名",
+  reloadModifiedTitle: "磁碟上的檔案已變更",
+  hasExternalChanges: "已在外部被修改，且目前分頁也有未儲存的變更。",
+  reloadAndLoseChanges: "從磁碟重新載入",
+  keepEditorChanges: "保留編輯器內容",
   closeWithoutSaving: "要在未儲存的情況下關閉嗎？",
   closeWithoutSavingAction: "不儲存並關閉",
   closeTabsWithoutSaving: "要在未儲存的情況下關閉分頁嗎？",
