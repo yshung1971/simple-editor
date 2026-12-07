@@ -102,6 +102,7 @@ const MarkdownPreview = lazy(() =>
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
 const ZOOM_STEP = 0.1;
+type AppSubmenu = "file" | "edit";
 const MIN_SPLIT = 0.25;
 const MAX_SPLIT = 0.75;
 const DIVIDER_SIZE = 7;
@@ -162,6 +163,8 @@ function App() {
     edge: "before" | "after";
   } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [appSubmenu, setAppSubmenu] = useState<AppSubmenu | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [tabScrollState, setTabScrollState] = useState({
     hasOverflow: false,
     canScrollLeft: false,
@@ -193,6 +196,7 @@ function App() {
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabListInputRef = useRef<HTMLInputElement>(null);
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
+  const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
   const firstTabContextMenuItemRef = useRef<HTMLButtonElement>(null);
   const cancelCloseButtonRef = useRef<HTMLButtonElement>(null);
   const keepExternalChangesButtonRef = useRef<HTMLButtonElement>(null);
@@ -607,11 +611,20 @@ function App() {
     const frame = requestAnimationFrame(() => {
       firstMenuItemRef.current?.focus();
     });
+    return () => cancelAnimationFrame(frame);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
     const closeOnPointerDown = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
         !menuRef.current?.contains(event.target)
       ) {
+        setAppSubmenu(null);
         setMenuOpen(false);
       }
     };
@@ -619,7 +632,11 @@ function App() {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        setMenuOpen(false);
+        if (appSubmenu) {
+          setAppSubmenu(null);
+        } else {
+          setMenuOpen(false);
+        }
       }
     };
 
@@ -627,11 +644,33 @@ function App() {
     window.addEventListener("keydown", closeOnEscape, true);
 
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", closeOnPointerDown);
       window.removeEventListener("keydown", closeOnEscape, true);
     };
-  }, [menuOpen]);
+  }, [appSubmenu, menuOpen]);
+
+  useEffect(() => {
+    if (!aboutOpen) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      aboutCloseButtonRef.current?.focus();
+    });
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setAboutOpen(false);
+      }
+    };
+    window.addEventListener("keydown", closeOnEscape, true);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", closeOnEscape, true);
+    };
+  }, [aboutOpen]);
 
   useEffect(() => {
     if (!tabListOpen) {
@@ -1949,8 +1988,22 @@ function App() {
       shortcut: "Ctrl+Shift+K",
     },
   ];
-  const runEditorCommand = (command: EditorCommand) => {
+  const buildTimeLabel = useMemo(() => {
+    const date = new Date(__BUILD_TIME__);
+    if (Number.isNaN(date.getTime())) {
+      return __BUILD_TIME__;
+    }
+    return date.toLocaleString(uiLanguage === "zh-TW" ? "zh-TW" : "en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  }, [uiLanguage]);
+  const closeApplicationMenu = () => {
+    setAppSubmenu(null);
     setMenuOpen(false);
+  };
+  const runEditorCommand = (command: EditorCommand) => {
+    closeApplicationMenu();
     editorPaneRef.current?.runCommand(command);
   };
 
@@ -1981,7 +2034,12 @@ function App() {
             type="button"
             onClick={() => {
               closeTabList();
-              setMenuOpen((open) => !open);
+              if (menuOpen) {
+                closeApplicationMenu();
+              } else {
+                setAppSubmenu(null);
+                setMenuOpen(true);
+              }
             }}
             title={text.menuButton}
             aria-label={text.openApplicationMenu}
@@ -1999,131 +2057,207 @@ function App() {
               role="menu"
               aria-label={text.applicationMenu}
             >
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                ref={firstMenuItemRef}
-                onClick={() => {
-                  setMenuOpen(false);
-                  void openFilePicker();
-                }}
-              >
-                <span>{text.openFile}</span>
-                <kbd>Ctrl+O</kbd>
-              </button>
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  createNewTab();
-                }}
-              >
-                <span>{text.newFile}</span>
-                <kbd>Ctrl+N</kbd>
-              </button>
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                disabled={!activeTab}
-                onClick={() => {
-                  setMenuOpen(false);
-                  if (activeTab) {
-                    void saveTab(activeTab.id);
-                  }
-                }}
-              >
-                <span>{text.save}</span>
-                <kbd>Ctrl+S</kbd>
-              </button>
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                disabled={!activeTab}
-                onClick={() => {
-                  setMenuOpen(false);
-                  if (activeTab) {
-                    void saveTab(activeTab.id, true);
-                  }
-                }}
-              >
-                <span>{text.saveAs}</span>
-                <kbd>Ctrl+Shift+S</kbd>
-              </button>
-              <div className="menu-separator" role="separator" />
-              {editorMenuItems.map(({ command, label, shortcut }) => (
+              <div className="menu-parent">
                 <button
-                  key={command}
-                  className="menu-item"
+                  className="menu-item menu-parent-trigger"
                   type="button"
                   role="menuitem"
-                  disabled={!activeTab}
-                  onClick={() => runEditorCommand(command)}
+                  ref={firstMenuItemRef}
+                  aria-haspopup="menu"
+                  aria-expanded={appSubmenu === "file"}
+                  onMouseEnter={() => setAppSubmenu("file")}
+                  onClick={() =>
+                    setAppSubmenu((current) =>
+                      current === "file" ? null : "file",
+                    )
+                  }
                 >
-                  <span>{label}</span>
-                  <kbd>{shortcut}</kbd>
+                  <span>{text.file}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={`menu-chevron ${
+                      appSubmenu === "file" ? "is-open" : ""
+                    }`}
+                    size={14}
+                  />
                 </button>
-              ))}
-              <div className="menu-separator" role="separator" />
+                {appSubmenu === "file" ? (
+                  <div
+                    className="app-submenu"
+                    role="menu"
+                    aria-label={text.file}
+                  >
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        void openFilePicker();
+                      }}
+                    >
+                      <span>{text.openFile}</span>
+                      <kbd>Ctrl+O</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        createNewTab();
+                      }}
+                    >
+                      <span>{text.newFile}</span>
+                      <kbd>Ctrl+N</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!activeTab}
+                      onClick={() => {
+                        closeApplicationMenu();
+                        if (activeTab) {
+                          void saveTab(activeTab.id);
+                        }
+                      }}
+                    >
+                      <span>{text.save}</span>
+                      <kbd>Ctrl+S</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!activeTab}
+                      onClick={() => {
+                        closeApplicationMenu();
+                        if (activeTab) {
+                          void saveTab(activeTab.id, true);
+                        }
+                      }}
+                    >
+                      <span>{text.saveAs}</span>
+                      <kbd>Ctrl+Shift+S</kbd>
+                    </button>
+                    <div className="menu-separator" role="separator" />
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        void openSettingsFile();
+                      }}
+                    >
+                      <span>{text.settings}</span>
+                      <kbd>Ctrl+,</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        setThemeMode((current) =>
+                          current === "dark" ? "light" : "dark",
+                        );
+                      }}
+                    >
+                      <span>
+                        {themeMode === "dark"
+                          ? text.useLightTheme
+                          : text.useDarkTheme}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="menu-parent">
+                <button
+                  className="menu-item menu-parent-trigger"
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={appSubmenu === "edit"}
+                  onMouseEnter={() => setAppSubmenu("edit")}
+                  onClick={() =>
+                    setAppSubmenu((current) =>
+                      current === "edit" ? null : "edit",
+                    )
+                  }
+                >
+                  <span>{text.edit}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={`menu-chevron ${
+                      appSubmenu === "edit" ? "is-open" : ""
+                    }`}
+                    size={14}
+                  />
+                </button>
+                {appSubmenu === "edit" ? (
+                  <div
+                    className="app-submenu"
+                    role="menu"
+                    aria-label={text.edit}
+                  >
+                    {editorMenuItems.map(({ command, label, shortcut }) => (
+                      <button
+                        key={command}
+                        className="menu-item"
+                        type="button"
+                        role="menuitem"
+                        disabled={!activeTab}
+                        onClick={() => runEditorCommand(command)}
+                      >
+                        <span>{label}</span>
+                        <kbd>{shortcut}</kbd>
+                      </button>
+                    ))}
+                    <div className="menu-separator" role="separator" />
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        setEditorSettings((current) => ({
+                          ...current,
+                          lineNumbers: !current.lineNumbers,
+                        }));
+                      }}
+                    >
+                      <span>
+                        {editorSettings.lineNumbers
+                          ? text.hideLineNumbers
+                          : text.showLineNumbers}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
               <button
                 className="menu-item"
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setMenuOpen(false);
-                  setEditorSettings((current) => ({
-                    ...current,
-                    lineNumbers: !current.lineNumbers,
-                  }));
+                  closeApplicationMenu();
+                  setAboutOpen(true);
                 }}
               >
-                <span>
-                  {editorSettings.lineNumbers
-                    ? text.hideLineNumbers
-                    : text.showLineNumbers}
-                </span>
+                <span>{text.about}</span>
               </button>
-              <div className="menu-separator" role="separator" />
+
               <button
                 className="menu-item"
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setMenuOpen(false);
-                  void openSettingsFile();
-                }}
-              >
-                <span>{text.settings}</span>
-                <kbd>Ctrl+,</kbd>
-              </button>
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setThemeMode((current) =>
-                    current === "dark" ? "light" : "dark",
-                  );
-                }}
-              >
-                <span>
-                  {themeMode === "dark"
-                    ? text.useLightTheme
-                    : text.useDarkTheme}
-                </span>
-              </button>
-              <div className="menu-separator" role="separator" />
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
+                  closeApplicationMenu();
                   closeApp();
                 }}
               >
@@ -2759,6 +2893,57 @@ function App() {
             <span>{text.rename}</span>
             <kbd>F2</kbd>
           </button>
+        </div>
+      ) : null}
+
+      {aboutOpen ? (
+        <div
+          className="modal-backdrop about-backdrop"
+          onMouseDown={(event) => {
+            if (event.button === 0 && event.target === event.currentTarget) {
+              setAboutOpen(false);
+            }
+          }}
+        >
+          <section
+            className="about-window"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="about-window-title"
+          >
+            <header className="about-window-header">
+              <h2 id="about-window-title">{text.aboutTitle}</h2>
+              <button
+                className="dialog-close-button"
+                type="button"
+                ref={aboutCloseButtonRef}
+                onClick={() => setAboutOpen(false)}
+                title={text.close}
+                aria-label={text.close}
+              >
+                <X size={16} strokeWidth={1.8} />
+              </button>
+            </header>
+            <div className="about-window-body">
+              <strong className="about-product">Simple Editor</strong>
+              <dl className="about-metadata">
+                <div>
+                  <dt>{text.version}</dt>
+                  <dd>{__APP_VERSION__}</dd>
+                </div>
+                <div>
+                  <dt>{text.build}</dt>
+                  <dd>
+                    <code>{__BUILD_SHA__}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{text.built}</dt>
+                  <dd>{buildTimeLabel}</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
         </div>
       ) : null}
 

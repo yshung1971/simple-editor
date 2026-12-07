@@ -4,6 +4,13 @@ export type AppText = {
   menuButton: string;
   openApplicationMenu: string;
   applicationMenu: string;
+  file: string;
+  edit: string;
+  about: string;
+  aboutTitle: string;
+  version: string;
+  build: string;
+  built: string;
   openFile: string;
   newFile: string;
   save: string;
@@ -81,6 +88,13 @@ const EN_TEXT: AppText = {
   menuButton: "Menu",
   openApplicationMenu: "Open application menu",
   applicationMenu: "Application menu",
+  file: "File",
+  edit: "Edit",
+  about: "About",
+  aboutTitle: "About Simple Editor",
+  version: "Version",
+  build: "Build",
+  built: "Built",
   openFile: "Open file",
   newFile: "New file",
   save: "Save",
@@ -162,6 +176,13 @@ const ZH_TW_TEXT: AppText = {
   menuButton: "選單",
   openApplicationMenu: "開啟應用程式選單",
   applicationMenu: "應用程式選單",
+  file: "檔案",
+  edit: "編輯",
+  about: "關於",
+  aboutTitle: "關於 Simple Editor",
+  version: "版本",
+  build: "組建",
+  built: "建置時間",
   openFile: "開啟檔案",
   newFile: "新增檔案",
   save: "儲存",

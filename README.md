@@ -52,6 +52,7 @@ explicit product instead.
 - Native Windows open, Save As, and Open With integration
 - Common editor commands for find/replace, go to line, comments, line duplication,
   line movement, and line deletion
+- Tree-style File, Edit, About, and Exit menu with build metadata in About
 - Configurable line numbers and word wrapping
 - Multiple tabs with dirty-state indicators and middle-click closing
 - Searchable open-tabs picker for switching directly between files
