@@ -8,6 +8,8 @@ export type AppText = {
   edit: string;
   about: string;
   aboutTitle: string;
+  aboutDescription: string;
+  desktopApp: string;
   version: string;
   build: string;
   built: string;
@@ -94,6 +96,9 @@ const EN_TEXT: AppText = {
   edit: "Edit",
   about: "About",
   aboutTitle: "About Simple Editor",
+  aboutDescription:
+    "A focused editor for Markdown and code, designed to keep your files local and your attention on the words.",
+  desktopApp: "Desktop app",
   version: "Version",
   build: "Build",
   built: "Built",
@@ -184,6 +189,9 @@ const ZH_TW_TEXT: AppText = {
   edit: "編輯",
   about: "關於",
   aboutTitle: "關於 Simple Editor",
+  aboutDescription:
+    "專注於 Markdown 與程式碼的桌面編輯器，讓檔案留在本機，也讓注意力回到文字本身。",
+  desktopApp: "桌面應用程式",
   version: "版本",
   build: "組建",
   built: "建置時間",

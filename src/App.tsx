@@ -27,6 +27,7 @@ import {
   type CSSProperties,
 } from "react";
 import "./App.css";
+import appIcon from "../src-tauri/icons/icon.png";
 import {
   EditorPane,
   type EditorCommand,
@@ -2929,21 +2930,35 @@ function App() {
             aria-modal="true"
             aria-labelledby="about-window-title"
           >
-            <header className="about-window-header">
-              <h2 id="about-window-title">{text.aboutTitle}</h2>
-              <button
-                className="dialog-close-button"
-                type="button"
-                ref={aboutCloseButtonRef}
-                onClick={() => setAboutOpen(false)}
-                title={text.close}
-                aria-label={text.close}
-              >
-                <X size={16} strokeWidth={1.8} />
-              </button>
-            </header>
+            <button
+              className="about-close-button dialog-close-button"
+              type="button"
+              ref={aboutCloseButtonRef}
+              onClick={() => setAboutOpen(false)}
+              title={text.close}
+              aria-label={text.close}
+            >
+              <X size={16} strokeWidth={1.8} />
+            </button>
             <div className="about-window-body">
-              <strong className="about-product">Simple Editor</strong>
+              <div className="about-hero">
+                <img
+                  className="about-app-icon"
+                  src={appIcon}
+                  alt=""
+                  draggable={false}
+                />
+                <div className="about-identity">
+                  <span className="about-eyebrow">{text.aboutTitle}</span>
+                  <h2 id="about-window-title">Simple Editor</h2>
+                  <div className="about-release">
+                    <span>v{__APP_VERSION__}</span>
+                    <span className="about-edition">{text.desktopApp}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="about-accent-line" aria-hidden="true" />
+              <p className="about-description">{text.aboutDescription}</p>
               <dl className="about-metadata">
                 <div>
                   <dt>{text.version}</dt>
