@@ -1,137 +1,500 @@
-# Simple Editor
+<p align="center">
+  <img src="./src-tauri/icons/icon.png" width="144" height="144" alt="Simple Editor app icon">
+</p>
 
-[English](#english) | [繁體中文](#繁體中文)
+<h1 align="center">Simple Editor</h1>
 
-A focused Windows text and Markdown editor built with Tauri 2, React,
-TypeScript, and CodeMirror 6.
+<p align="center">
+  <strong>專注、快速、留在本機的 Windows 文字與 Markdown 編輯器。</strong>
+</p>
 
-Simple Editor is not a fork of Zed, VS Code, or another editor. It is a small,
-standalone application for people who need a fast text and Markdown workflow
-without a full IDE.
+<p align="center">
+  <a href="https://github.com/yshung1971/simple-editor/releases/latest">
+    <img src="https://img.shields.io/github/v/release/yshung1971/simple-editor?label=release&style=flat-square" alt="Latest release">
+  </a>
+  <a href="https://github.com/yshung1971/simple-editor/actions/workflows/build-windows.yml">
+    <img src="https://github.com/yshung1971/simple-editor/actions/workflows/build-windows.yml/badge.svg?branch=main" alt="Windows build">
+  </a>
+  <a href="https://github.com/yshung1971/simple-editor/blob/main/LICENSE">
+    <img src="https://img.shields.io/github/license/yshung1971/simple-editor?label=license&style=flat-square" alt="License">
+  </a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Tauri-2-24C8D8?style=flat-square" alt="Tauri 2">
+</p>
 
-## English
+<p align="center">
+  <a href="#繁體中文">繁體中文</a> ·
+  <a href="#english">English</a> ·
+  <a href="https://github.com/yshung1971/simple-editor/releases/latest">下載</a> ·
+  <a href="docs/SETTINGS.md">Settings reference</a>
+</p>
 
-### Why This Project Exists
+---
 
-I liked the speed and Markdown presentation of Zed, but I use VS Code for
-software development and did not need another full IDE for ordinary text and
-Markdown files.
+## 繁體中文
 
-For notes and documentation, the useful scope is much smaller: open a local
-file quickly, edit text, highlight syntax, preview GFM Markdown and Mermaid
-diagrams, and keep unsaved work recoverable. Accounts, AI, Git, terminals,
-collaboration, project management, remote development, and WSL sessions are
-unrelated to that workflow.
+Simple Editor 是一套以 Windows 為主的本機文字與 Markdown 編輯器，使用
+Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE 為目標，
+而是把開啟本機文字檔、編輯、Markdown 預覽與未儲存內容恢復做好。
 
-Trying to repeatedly reduce a full IDE to this narrow role made configuration
-and behavior harder to predict. Simple Editor makes the narrow use case an
-explicit product instead.
+它不是 Zed、VS Code 或其他編輯器的 fork，也不包含帳號、AI、Git、terminal、
+協作或遠端開發功能。
 
-### What It Is
+### 主要功能
 
-- A local Windows-first editor for plain text and Markdown
-- Fast to launch and focused on one window with multiple tabs
-- A Markdown viewer with GFM tables, aligned columns, wide-table scrolling,
-  syntax-highlighted code blocks, task lists, and Mermaid diagrams
-- A single portable EXE with no installer and no bundled Chromium
-- A small codebase using the Windows WebView2 runtime
+| 類別     | 功能                                                               |
+| -------- | ------------------------------------------------------------------ |
+| 編輯     | UTF-8 文字開啟／儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排   |
+| 搜尋     | Find／Replace、Go to Line、可搜尋的分頁清單                        |
+| 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
+| Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
+| 圖表     | Mermaid 圖表、自動配色與縮放                                       |
+| 預覽     | 可調整 Editor／Preview 比例、點擊原文與預覽同步                    |
+| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance            |
+| 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
+| 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
+| 外部變更 | 偵測磁碟上的檔案變更，使用 `F5` 或右鍵選單重新載入                 |
 
-### What It Deliberately Excludes
+### 下載現成版本
 
-- Accounts or sign-in
-- AI features or model providers
-- Git integration
-- Integrated terminal
-- Collaboration and shared workspaces
-- Project management or language-server panels
-- Remote development and WSL project sessions
+一般使用者請從 [Releases](https://github.com/yshung1971/simple-editor/releases/latest)
+下載：
 
-### Features
+| 檔案                            | 用途                                   |
+| ------------------------------- | -------------------------------------- |
+| `simple-editor.exe`             | Windows x64 portable executable        |
+| `simple-editor-windows-x64.zip` | 包含 portable EXE 的 ZIP               |
+| `SHA256.txt`                    | GitHub Actions 建置產生的 EXE checksum |
 
-- UTF-8 text-file opening and saving
-- Native Windows open, Save As, and Open With integration
-- Common editor commands for find/replace, go to line, comments, line duplication,
-  line movement, and line deletion
-- Tree-style File, Edit, About, and Exit menu with build metadata in About
-- Configurable line numbers and word wrapping
-- Multiple tabs with dirty-state indicators and middle-click closing
-- Searchable open-tabs picker for switching directly between files
-- Configurable tab drag-and-drop ordering and overflow navigation
-- Syntax highlighting for Markdown, JavaScript, TypeScript, JSON, HTML, CSS,
-  Python, Rust, C, C++, YAML, SQL, Shell, and PowerShell
-- Markdown preview with GFM tables, alignment, sticky headers, zebra rows, and
-  horizontal scrolling for wide tables
-- GitHub-style README HTML with sanitized inline markup and project-relative
-  image previews
-- Mermaid diagrams with automatic accent colors and zoom controls
-- Click-to-sync navigation between the Markdown source and preview
-- Resizable editor/preview split
-- Hot exit restores tabs, content, cursor positions, and scroll positions
-- Detect external file changes and reload with `F5` or the tab context menu
-- Light and dark themes
-- Browser-style zoom with `Ctrl++`, `Ctrl+-`, and `Ctrl+0`
-- Configurable single-instance or multi-instance behavior
-- Drag-and-drop file opening and command-line file opening
+下載 ZIP 後：
 
-### Requirements
+1. 解壓縮 ZIP。
+2. 執行 `simple-editor.exe`。
+3. 不需要安裝器，也不需要管理員權限。
 
-- Windows 10 or Windows 11
+> [!NOTE]
+> EXE 目前沒有程式碼簽章，因此 Windows SmartScreen 可能顯示警告。
+
+執行需求：
+
+- Windows 10 或 Windows 11 x64
 - Microsoft Edge WebView2 Runtime
 
-Windows 11 includes the WebView2 Evergreen Runtime. Most updated Windows 10
-devices also have it, but installation is not guaranteed. The runtime is a
-separate Windows component; the user does not need to use the Microsoft Edge
-browser itself.
+Windows 11 通常已包含 WebView2。若缺少或損壞，請安裝
+[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
-If WebView2 is missing or damaged, install it from Microsoft before running
-Simple Editor:
+### 從 Source 自行 Rebuild
 
-[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
+以下流程以 Windows x64 與 PowerShell 為準。第一次建置需要下載 Rust crates，
+可能需要數分鐘到十幾分鐘。
 
-### Download And Run
+#### 1. 準備工具
 
-End-user Windows builds are distributed through the
-[Releases page](https://github.com/yshung1971/simple-editor/releases).
+| 工具                                                                                    | 需求                                            | 用途                                            |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
+| [Node.js](https://nodejs.org/)                                                          | Node.js 24、npm                                 | 安裝前端依賴與執行 Vite                         |
+| [Rust](https://rustup.rs/)                                                              | stable toolchain                                | 編譯 Tauri native executable                    |
+| [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) | Desktop development with C++、MSVC、Windows SDK | 提供 Rust 所需的 `link.exe` 與 Windows headers  |
+| [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)            | Evergreen Runtime                               | 執行 Tauri application                          |
+| Git                                                                                     | 可選                                            | 使用 `git clone` 取得 source；下載 ZIP 時不需要 |
 
-1. Download the Windows x64 ZIP.
-2. Extract it.
-3. Run `simple-editor.exe`.
+安裝完工具後關閉舊的 PowerShell，重新開啟，確認：
 
-No installer is required. The executable is currently unsigned, so Windows
-SmartScreen or a file-origin warning may appear.
+```powershell
+node --version
+npm --version
+rustc --version
+cargo --version
+```
 
-GitHub Actions artifacts are build outputs for CI verification; they are not
-the recommended end-user download source.
+Node 應為 `v24.x`，Rust 應顯示 stable toolchain。
 
-### Portable Behavior
+Visual Studio Build Tools 安裝時，請勾選：
 
-The application ships as a single EXE, but it is not a zero-footprint
-application. Settings and unsaved workspace recovery data are stored in:
+- **Desktop development with C++**
+- **MSVC v143 C++ build tools**
+- **Windows 10/11 SDK**
+
+#### 2. 取得 Source
+
+方法 A：Git clone
+
+```powershell
+git clone https://github.com/yshung1971/simple-editor.git
+cd simple-editor
+```
+
+方法 B：從 GitHub 下載 ZIP
+
+1. 開啟 [Simple Editor repository](https://github.com/yshung1971/simple-editor)。
+2. 點擊綠色 **Code** 按鈕。
+3. 選擇 **Download ZIP**。
+4. 解壓縮 ZIP。
+5. 在解壓後的資料夾開啟 PowerShell。
+
+正確的 source root 必須直接看得到：
+
+```text
+package.json
+package-lock.json
+src\
+src-tauri\
+```
+
+如果 PowerShell 內看不到 `package.json`，表示你還在上一層或錯誤的資料夾。
+
+#### 3. 安裝依賴
+
+在 source root 執行：
+
+```powershell
+npm ci
+```
+
+請使用 `npm ci`，不要使用 `npm install`。`npm ci` 會依照
+`package-lock.json` 安裝固定版本，結果較容易重現。
+
+#### 4. 啟動 Native 開發版
+
+```powershell
+npm run tauri dev
+```
+
+這個命令會先啟動 Vite，再開啟真正的 Tauri desktop window。不需要另外先執行
+`npm run dev`。
+
+若只想在瀏覽器檢查前端：
+
+```powershell
+npm run dev
+```
+
+瀏覽器模式不包含原生開檔、Tauri window controls 與部分桌面整合。
+
+#### 5. 編譯 Windows Portable EXE
+
+```powershell
+npm run tauri build -- --no-bundle
+```
+
+輸出位置：
+
+```text
+src-tauri\target\release\simple-editor.exe
+```
+
+`--no-bundle` 會產生單一 portable EXE，不建立 MSI／NSIS installer。這個命令會先
+執行 production frontend build，再編譯 Rust release executable。
+
+若要自行產生 ZIP 與 checksum：
+
+```powershell
+$exe = "src-tauri\target\release\simple-editor.exe"
+Get-FileHash $exe -Algorithm SHA256 |
+  Format-List |
+  Out-File -Encoding utf8 SHA256.txt
+Compress-Archive -LiteralPath $exe -DestinationPath simple-editor-windows-x64.zip
+```
+
+可以執行 `npm run build` 只建置前端 `dist\`，但它不會產生 native EXE。
+
+#### 6. 不裝本機 Rust 工具链：使用 GitHub Actions
+
+Repository 已包含 Windows build workflow。適合不想在本機安裝 Rust 與 C++ Build
+Tools 的情況。
+
+自動建置：
+
+1. 修改程式碼並 push 到 `main`。
+2. 開啟 [Build Windows portable](https://github.com/yshung1971/simple-editor/actions/workflows/build-windows.yml) workflow。
+3. 等待最新的 run 完成。
+4. 在 run 頁面下載 `simple-editor-windows-x64` artifact。
+
+手動建置：
+
+1. 開啟 repository 的 **Actions** 頁面。
+2. 左側選擇 **Build Windows portable**。
+3. 點擊 **Run workflow**。
+4. 選擇 branch 後執行。
+
+> [!IMPORTANT]
+> GitHub Actions artifact 是 CI 建置輸出；一般使用者仍應從 Releases 頁面下載正式版本。
+>
+> Workflow 會忽略純 Markdown 與 `docs/` 變更。如果只改 README，不會自動觸發
+> Windows build，請使用 **Run workflow** 手動執行。
+
+Workflow 執行的內容：
+
+- Production dependency audit
+- TypeScript、ESLint、Prettier、Node tests
+- Rust tests
+- Tauri release build
+- 20 MB portable EXE 大小限制
+- ZIP 與 SHA-256 上傳
+
+#### 7. 常見建置問題
+
+| 錯誤                      | 原因與處理方式                                                 |
+| ------------------------- | -------------------------------------------------------------- |
+| `npm` 無法辨識            | 安裝 Node.js 24，重新開啟 PowerShell                           |
+| `cargo`／`rustc` 無法辨識 | 安裝 Rustup，重新開啟 PowerShell，執行 `rustup default stable` |
+| 找不到 `link.exe`         | 安裝 Visual Studio C++ Build Tools 與 Windows SDK              |
+| `MSB8020`／MSVC 找不到    | 確認已安裝 MSVC v143 build tools                               |
+| WebView2 找不到           | 安裝 Evergreen WebView2 Runtime                                |
+| 修改沒有反映              | 完全關閉舊程式，再執行 `npm run tauri build -- --no-bundle`    |
+| SmartScreen 警告          | EXE 未簽章；確認來源與 SHA-256 後再執行                        |
+
+需要清除 Rust build cache 時，請在 source root 執行：
+
+```powershell
+Remove-Item -Recurse -Force .\src-tauri\target
+npm run tauri build -- --no-bundle
+```
+
+### settings.json 完整說明
+
+Simple Editor 使用 UTF-8 JSON 設定檔：
+
+```text
+%APPDATA%\com.yshung.simpleeditor\settings.json
+```
+
+以目前使用者為例：
+
+```text
+C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
+```
+
+開啟方式：
+
+1. 點擊左上角選單按鈕。
+2. 選擇 **File → Settings**。
+3. 或使用 `Ctrl+,`。
+
+從 Settings 分頁儲存後，大多數 UI 設定會立即套用。
+
+#### 完整預設內容
+
+```json
+{
+  "version": 5,
+  "uiLanguage": "zh-TW",
+  "themeMode": "dark",
+  "previewVisible": true,
+  "splitPercent": 0.5,
+  "zoomLevel": 1,
+  "editor": {
+    "fontFamily": "Cascadia Code",
+    "fontSize": 14.5,
+    "lineHeight": 1.65,
+    "tabSize": 2,
+    "wordWrap": false,
+    "lineNumbers": true
+  },
+  "preview": {
+    "fontFamily": "Charter, Georgia, serif",
+    "fontSize": 16,
+    "maxWidth": 780,
+    "tableFontSize": 14,
+    "codeFontSize": 14.4,
+    "badgeHeight": 22
+  },
+  "behavior": {
+    "restoreUnsavedTabs": true,
+    "confirmOnClose": true,
+    "instanceMode": "multi"
+  },
+  "window": {
+    "width": 1200,
+    "height": 800
+  }
+}
+```
+
+#### Root Settings
+
+| 欄位             | Available values    | 預設         | 說明                                         |
+| ---------------- | ------------------- | ------------ | -------------------------------------------- |
+| `version`        | `5`                 | `5`          | Settings schema 版本；舊值會正規化為 `5`     |
+| `uiLanguage`     | `"en"`、`"zh-TW"`   | `"en"`       | English／繁體中文 UI                         |
+| `themeMode`      | `"light"`、`"dark"` | 首次跟隨系統 | Light／dark theme                            |
+| `previewVisible` | `true`、`false`     | `true`       | Preview 面板偏好；檔案類型仍可能限制是否可用 |
+| `splitPercent`   | `0.25`–`0.75`       | `0.5`        | Editor 在 workspace 所佔比例                 |
+| `zoomLevel`      | `0.5`–`2.0`         | `1.0`        | 整個 UI 的縮放；`2.0` 代表 200%              |
+
+#### Editor Settings
+
+| 欄位                 | Available values     | 預設              | 說明                         |
+| -------------------- | -------------------- | ----------------- | ---------------------------- |
+| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code"` | Editor 字型或字型堆疊        |
+| `editor.fontSize`    | `10`–`32`            | `14.5`            | Editor 字級，單位為 CSS px   |
+| `editor.lineHeight`  | `1.1`–`2.4`          | `1.65`            | 無單位行高倍率               |
+| `editor.tabSize`     | 整數 `1`–`8`         | `2`               | Tab 顯示寬度；小數會四捨五入 |
+| `editor.wordWrap`    | `true`、`false`      | `false`           | 自動換行                     |
+| `editor.lineNumbers` | `true`、`false`      | `true`            | 顯示行號                     |
+
+#### Preview Settings
+
+| 欄位                    | Available values     | 預設                        | 說明                         |
+| ----------------------- | -------------------- | --------------------------- | ---------------------------- |
+| `preview.fontFamily`    | CSS font-family 字串 | `"Charter, Georgia, serif"` | Markdown preview 字型        |
+| `preview.fontSize`      | `10`–`32`            | `16`                        | 一般 preview 字級            |
+| `preview.maxWidth`      | `420`–`1600`         | `780`                       | Markdown 內容最大寬度        |
+| `preview.tableFontSize` | `10`–`32`            | `14`                        | Markdown 表格字級            |
+| `preview.codeFontSize`  | `10`–`32`            | `14.4`                      | Inline code／code block 字級 |
+| `preview.badgeHeight`   | `16`–`64`            | `22`                        | shields.io badge 高度        |
+
+#### Behavior Settings
+
+| 欄位                          | Available values      | 預設      | 說明                                                      |
+| ----------------------------- | --------------------- | --------- | --------------------------------------------------------- |
+| `behavior.restoreUnsavedTabs` | `true`、`false`       | `true`    | 啟用 hot exit，恢復分頁、內容、游標與捲動位置             |
+| `behavior.confirmOnClose`     | `true`、`false`       | `true`    | 關閉未儲存「分頁」時顯示確認；關閉整個視窗仍使用 hot exit |
+| `behavior.instanceMode`       | `"single"`、`"multi"` | `"multi"` | `single` 重用既有視窗；`multi` 允許獨立 process／window   |
+
+`instanceMode` 會在 Tauri 啟動時讀取。切換前請完全結束所有 Simple Editor
+process。
+
+#### Window Settings
+
+| 欄位            | Available values   | 預設   | 說明                                |
+| --------------- | ------------------ | ------ | ----------------------------------- |
+| `window.width`  | 整數 `640`–`10000` | `1200` | 一般視窗寬度，單位為 logical pixels |
+| `window.height` | 整數 `480`–`10000` | `800`  | 一般視窗高度，單位為 logical pixels |
+
+視窗尺寸也會由應用程式自動寫回；maximized 狀態會保留最後的一般視窗尺寸。
+
+#### 設定值如何驗證
+
+- 檔案必須是一個合法 JSON object。
+- 不支援 JSON comments 或 trailing commas。
+- 無效的 boolean、number 或 string 會使用預設值。
+- 超出範圍的數字會 clamp 到最小或最大值。
+- `tabSize`、`window.width`、`window.height` 會四捨五入為整數。
+- Font-family 會 trim，最長保留 240 字元。
+- 未知欄位會在下次儲存時被忽略。
+- `version` 會一律寫回 `5`。
+
+更完整的英文版本請見 [docs/SETTINGS.md](docs/SETTINGS.md)。
+
+### Portable 資料位置
+
+應用程式是 portable EXE，但不是零足跡程式。設定與未儲存 workspace 恢復資料會放在：
 
 ```text
 %APPDATA%\com.yshung.simpleeditor\
 ```
 
-See the [Settings reference](docs/SETTINGS.md) for every supported setting,
-its default value, valid range, and restart requirements.
+主要檔案：
 
-### Development
+- `settings.json`
+- workspace recovery data
 
-Requirements:
+### 專案結構
 
-- Node.js 24 and npm
-- Rust stable
-- Microsoft C++ Build Tools and Windows SDK
-- WebView2 Runtime
+```text
+simple-editor/
+├─ src/                         React、TypeScript、CodeMirror UI
+├─ src-tauri/                   Rust／Tauri native application
+│  ├─ icons/                    PNG、ICO、ICNS 與平台 icon
+│  └─ tauri.conf.json           Window 與 bundle 設定
+├─ tests/                       Node tests
+├─ docs/                        設定與維護文件
+├─ .github/workflows/           Windows CI build
+├─ package.json                 Frontend scripts／dependencies
+└─ README.md
+```
+
+### 驗證指令
 
 ```powershell
-npm ci
-npm run dev
+npm run test
+npm run check
+npm run lint
+npm run format:check
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+完整 native release 驗證：
+
+```powershell
 npm run tauri build -- --no-bundle
 ```
 
-Windows release builds run in GitHub Actions and enforce a 20 MB portable
-executable limit.
+### 授權
+
+MIT
+
+---
+
+## English
+
+Simple Editor is a focused, local-first Windows text and Markdown editor built
+with Tauri 2, React, TypeScript, and CodeMirror 6. It is an independent project,
+not a fork of Zed or VS Code.
+
+### Highlights
+
+- Portable Windows x64 executable
+- Multi-tab UTF-8 text editing with hot-exit recovery
+- GFM Markdown preview, sanitized HTML, and Mermaid diagrams
+- Split editor/preview workspace with click synchronization
+- Syntax highlighting, search, comments, line movement, and tab management
+- Light/dark themes, configurable line numbers, word wrap, and UI zoom
+- Native open-file, drag-and-drop, Open With, and command-line integration
+
+### Download
+
+Use the latest [Release](https://github.com/yshung1971/simple-editor/releases/latest).
+The portable executable requires Windows 10/11 x64 and
+[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+### Rebuild On Windows
+
+Install:
+
+- Node.js 24 and npm
+- Rust stable
+- Visual Studio Build Tools with Desktop development with C++ and Windows SDK
+- WebView2 Runtime
+
+From the source root:
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+Build the portable executable:
+
+```powershell
+npm run tauri build -- --no-bundle
+```
+
+Output:
+
+```text
+src-tauri\target\release\simple-editor.exe
+```
+
+For a no-local-toolchain build, push to `main` or manually run the
+[Build Windows portable](https://github.com/yshung1971/simple-editor/actions/workflows/build-windows.yml)
+workflow and download the `simple-editor-windows-x64` artifact. Markdown-only
+changes are ignored by the automatic trigger, so use **Run workflow** manually.
+
+### Settings
+
+Settings are stored at:
+
+```text
+%APPDATA%\com.yshung.simpleeditor\settings.json
+```
+
+Open **Menu → File → Settings** or press `Ctrl+,`.
+
+Supported values are identical to the Traditional Chinese settings tables above.
+The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ### Validation
 
@@ -141,131 +504,9 @@ npm run check
 npm run lint
 npm run format:check
 npm run build
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ### License
-
-MIT
-
-## 繁體中文
-
-### 為什麼要另外做這個 Editor
-
-我喜歡 Zed 的速度感與 Markdown 呈現，但我平常寫程式的主力是 VS Code，並不需要
-為了處理一般文字與 Markdown 再開一套完整 IDE。
-
-筆記與文件真正需要的功能很少：快速開啟本機檔案、編輯文字、語法高亮、預覽 GFM
-Markdown 與 Mermaid，並且在關閉後仍能恢復未儲存內容。登入、AI、Git、terminal、
-協作、專案管理、遠端開發與 WSL session，和這個使用情境沒有直接關係。
-
-把一套完整 IDE 反覆裁剪成這種單純用途，會讓設定與行為變得難以預測。Simple
-Editor 的做法，是直接把這個窄而明確的需求做成獨立程式。
-
-### 這是什麼
-
-- 以 Windows 本機文字與 Markdown 為主的編輯器
-- 啟動快速，以單一視窗和多分頁為中心
-- 支援 GFM 表格、欄位對齊、寬表格水平捲動、程式碼高亮、工作清單與 Mermaid
-- 單一 portable EXE，不需要安裝器，也不另外打包 Chromium
-- 使用 Windows 內建 WebView2 Runtime 的小型獨立程式
-
-### 刻意不包含的範圍
-
-- 帳號或登入
-- AI 功能或模型供應商
-- Git 整合
-- 內建 terminal
-- 協作與共享 workspace
-- 專案管理或 language-server 面板
-- Remote development 與 WSL project session
-
-### 功能
-
-- UTF-8 純文字開檔與存檔
-- Windows 原生開檔、另存新檔與 Open With 整合
-- 多分頁、未存檔標記與滑鼠中鍵關閉
-- 可搜尋的 Open Tabs 清單，可直接切換到指定檔案
-- 可拖曳調整分頁順序與分頁溢出導覽
-- 支援 Markdown、JavaScript、TypeScript、JSON、HTML、CSS、Python、Rust、
-  C、C++、YAML、SQL、Shell 與 PowerShell 語法高亮
-- GFM Markdown 預覽，支援表格對齊、sticky header、zebra rows 與寬表格水平捲動
-- Mermaid 圖表、自動配色與縮放控制
-- Markdown 原文與 Preview 的點擊雙向同步
-- 可調整 Editor／Preview 分割比例
-- Hot exit 會恢復分頁、內容、游標位置與捲動位置
-- 偵測外部檔案變更，可用 `F5` 或分頁右鍵選單重新載入
-- Light／dark theme
-- 使用 `Ctrl++`、`Ctrl+-`、`Ctrl+0` 的瀏覽器式縮放
-- 可設定 single-instance 或 multi-instance 行為
-- 支援拖放開檔與命令列開檔
-
-### 系統需求
-
-- Windows 10 或 Windows 11
-- Microsoft Edge WebView2 Runtime
-
-Windows 11 已內含 WebView2 Evergreen Runtime。大多數有持續更新的 Windows 10
-裝置也有，但不保證一定存在。WebView2 是獨立的 Windows 元件，使用者不需要實際
-使用 Microsoft Edge 瀏覽器。
-
-如果 WebView2 缺少或損壞，請先從 Microsoft 官方頁面安裝：
-
-[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
-
-### 下載與執行
-
-提供給一般使用者的 Windows 版本會放在
-[Releases 頁面](https://github.com/yshung1971/simple-editor/releases)。
-
-1. 下載 Windows x64 ZIP。
-2. 解壓縮。
-3. 執行 `simple-editor.exe`。
-
-不需要安裝器。目前執行檔尚未做程式碼簽章，因此 Windows SmartScreen 或檔案來源
-警告可能出現。
-
-GitHub Actions 的 artifact 是 CI 驗證產物，不建議當成一般使用者的正式下載來源。
-
-### Portable 的實際含義
-
-應用程式以單一 EXE 發佈，但不是完全不留下資料的軟體。設定與未存 workspace
-恢復資料會存放在：
-
-```text
-%APPDATA%\com.yshung.simpleeditor\
-```
-
-完整參數、預設值、可接受範圍與重新啟動需求請見
-[Settings reference](docs/SETTINGS.md)。
-
-### 開發
-
-需求：
-
-- Node.js 24 與 npm
-- Rust stable
-- Microsoft C++ Build Tools 與 Windows SDK
-- WebView2 Runtime
-
-```powershell
-npm ci
-npm run dev
-npm run tauri build -- --no-bundle
-```
-
-Windows release build 會在 GitHub Actions 執行，並限制 portable EXE 必須小於
-20 MB。
-
-### 驗證
-
-```powershell
-npm run test
-npm run check
-npm run lint
-npm run format:check
-npm run build
-```
-
-### 授權
 
 MIT
