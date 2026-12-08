@@ -19,7 +19,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
         lineNumbers: "yes",
       },
       preview: { maxWidth: 10 },
-      behavior: { instanceMode: "invalid" },
+      behavior: { instanceMode: "invalid", recentFilesLimit: 0 },
       window: { width: 1, height: 99999 },
     }),
   );
@@ -34,6 +34,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
   assert.equal(settings.editor.lineNumbers, true);
   assert.equal(settings.preview.maxWidth, 420);
   assert.equal(settings.behavior.instanceMode, "multi");
+  assert.equal(settings.behavior.recentFilesLimit, 3);
   assert.equal(settings.window.width, 640);
   assert.equal(settings.window.height, 10000);
 });
@@ -43,6 +44,15 @@ test("settings serialization is stable and ends with a newline", () => {
   const serialized = serializeUserSettings(settings);
   assert.equal(serialized.endsWith("\n"), true);
   assert.deepEqual(parseUserSettings(serialized), settings);
+});
+
+test("recent files limit defaults to 5 and clamps to 10", () => {
+  assert.equal(parseUserSettings("{}").behavior.recentFilesLimit, 5);
+  assert.equal(
+    parseUserSettings(JSON.stringify({ behavior: { recentFilesLimit: 99 } }))
+      .behavior.recentFilesLimit,
+    10,
+  );
 });
 
 test("line numbers can be disabled without changing other editor settings", () => {

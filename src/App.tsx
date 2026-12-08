@@ -36,6 +36,7 @@ import {
 import type { MarkdownPreviewHandle } from "./components/MarkdownPreview";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
+import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
 import {
   createUntitledTab,
   fileName,
@@ -103,7 +104,9 @@ const MarkdownPreview = lazy(() =>
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
 const ZOOM_STEP = 0.1;
-type AppSubmenu = "file" | "edit";
+const TOGGLE_LINE_NUMBERS_SHORTCUT = "Ctrl+Shift+L";
+const TOGGLE_WORD_WRAP_SHORTCUT = "Alt+Z";
+type AppSubmenu = "file" | "edit" | "tools";
 const MIN_SPLIT = 0.25;
 const MAX_SPLIT = 0.75;
 const DIVIDER_SIZE = 7;
@@ -128,6 +131,7 @@ function initialTheme(): ThemeMode {
 
 function App() {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
+  const [recentPaths, setRecentPaths] = useState<string[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>("en");
@@ -165,6 +169,7 @@ function App() {
   } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [appSubmenu, setAppSubmenu] = useState<AppSubmenu | null>(null);
+  const [recentMenuOpen, setRecentMenuOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [tabScrollState, setTabScrollState] = useState({
     hasOverflow: false,
@@ -231,6 +236,21 @@ function App() {
     () => tabs.find((tab) => tab.id === activeTabId) ?? null,
     [tabs, activeTabId],
   );
+  const toggleLineNumbers = useCallback(() => {
+    setEditorSettings((current) => ({
+      ...current,
+      lineNumbers: !current.lineNumbers,
+    }));
+  }, []);
+  const toggleWordWrap = useCallback(() => {
+    setEditorSettings((current) => ({
+      ...current,
+      wordWrap: !current.wordWrap,
+    }));
+  }, []);
+  const toggleThemeMode = useCallback(() => {
+    setThemeMode((current) => (current === "dark" ? "light" : "dark"));
+  }, []);
   const filteredTabList = useMemo(() => {
     const query = tabListQuery.trim().toLocaleLowerCase();
     if (!query) {
@@ -406,10 +426,15 @@ function App() {
     return false;
   }, []);
 
+  const rememberRecentPath = useCallback((path: string) => {
+    setRecentPaths((current) => addRecentPath(current, path));
+  }, []);
+
   const openPaths = useCallback(
     async (paths: string[]) => {
       for (const path of paths) {
         if (focusPath(path)) {
+          rememberRecentPath(path);
           continue;
         }
         try {
@@ -417,12 +442,16 @@ function App() {
           const tab = tabFromPayload(payload);
           setTabs((current) => [...current, tab]);
           setActiveTabId(tab.id);
+          rememberRecentPath(payload.path);
         } catch (error) {
+          setRecentPaths((current) =>
+            current.filter((candidate) => !samePath(candidate, path)),
+          );
           showError(`Could not open ${fileName(path)}: ${String(error)}`);
         }
       }
     },
-    [focusPath, showError],
+    [focusPath, rememberRecentPath, showError],
   );
 
   useEffect(() => {
@@ -506,6 +535,13 @@ function App() {
         setActiveTabId(tab.id);
       }
 
+      setRecentPaths(
+        normalizeRecentPaths([
+          ...(restored?.recentPaths ?? []),
+          ...(restored?.tabs.flatMap((tab) => (tab.path ? [tab.path] : [])) ??
+            []),
+        ]),
+      );
       setThemeMode(effectiveSettings.themeMode);
       setUiLanguage(effectiveSettings.uiLanguage);
       setPreviewVisible(effectiveSettings.previewVisible);
@@ -633,7 +669,9 @@ function App() {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        if (appSubmenu) {
+        if (recentMenuOpen) {
+          setRecentMenuOpen(false);
+        } else if (appSubmenu) {
           setAppSubmenu(null);
         } else {
           setMenuOpen(false);
@@ -648,7 +686,13 @@ function App() {
       document.removeEventListener("pointerdown", closeOnPointerDown);
       window.removeEventListener("keydown", closeOnEscape, true);
     };
-  }, [appSubmenu, menuOpen]);
+  }, [appSubmenu, menuOpen, recentMenuOpen]);
+
+  useEffect(() => {
+    if (appSubmenu !== "file") {
+      setRecentMenuOpen(false);
+    }
+  }, [appSubmenu]);
 
   useEffect(() => {
     if (!aboutOpen) {
@@ -784,6 +828,7 @@ function App() {
       const snapshot = createWorkspaceSnapshot({
         tabs,
         activeTabId: activeId,
+        recentPaths,
         themeMode: settings.themeMode,
         previewVisible: settings.previewVisible,
         splitPercent: settings.splitPercent,
@@ -813,7 +858,7 @@ function App() {
       cancelled = true;
       dispose?.();
     };
-  }, [persistCurrentSettings, ready, showError]);
+  }, [persistCurrentSettings, ready, recentPaths, showError]);
 
   useEffect(() => {
     if (!contextMenu) {
@@ -864,6 +909,7 @@ function App() {
     const snapshot = createWorkspaceSnapshot({
       tabs,
       activeTabId,
+      recentPaths,
       themeMode,
       previewVisible,
       splitPercent,
@@ -882,6 +928,7 @@ function App() {
     activeTabId,
     previewVisible,
     ready,
+    recentPaths,
     showError,
     splitPercent,
     tabs,
@@ -1117,16 +1164,18 @@ function App() {
         return;
       }
       if (focusPath(payload.path)) {
+        rememberRecentPath(payload.path);
         return;
       }
       const tab = tabFromPayload(payload);
       setTabs((current) => [...current, tab]);
       setActiveTabId(tab.id);
       setPreviewVisible(isMarkdownFile(tab.name));
+      rememberRecentPath(payload.path);
     } catch (error) {
       showError(`Could not open file: ${String(error)}`);
     }
-  }, [focusPath, showError]);
+  }, [focusPath, rememberRecentPath, showError]);
 
   const applyUserSettings = useCallback(
     (settings: UserSettings) => {
@@ -1249,6 +1298,7 @@ function App() {
             ? serializeUserSettings(parsedSettings)
             : tab.content;
         await writeFile(path, content);
+        rememberRecentPath(path);
         dismissedExternalContentRef.current.delete(tabId);
         if (pendingExternalReloadRef.current?.tabId === tabId) {
           setPendingExternalReload(null);
@@ -1278,7 +1328,7 @@ function App() {
         showError(`Could not save ${tab.name}: ${String(error)}`);
       }
     },
-    [applyUserSettings, settingsFilePath, showError],
+    [applyUserSettings, rememberRecentPath, settingsFilePath, showError],
   );
 
   const applyDiskPayloadToTab = useCallback(
@@ -1701,6 +1751,18 @@ function App() {
       if (pendingCloseTabIds.length > 0 || pendingExternalReload) {
         return;
       }
+      if (
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z"
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleWordWrap();
+        return;
+      }
       const modifier = event.ctrlKey || event.metaKey;
       if (!modifier) {
         if (event.key === "F2" && activeTabIdRef.current) {
@@ -1756,7 +1818,11 @@ function App() {
         event.code === "NumpadSubtract";
       const resetZoom = event.key === "0" || event.code === "Numpad0";
 
-      if (zoomIn) {
+      if (event.shiftKey && event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleLineNumbers();
+      } else if (zoomIn) {
         event.preventDefault();
         event.stopPropagation();
         changeZoom(ZOOM_STEP);
@@ -1805,6 +1871,8 @@ function App() {
     pendingExternalReload,
     saveTab,
     syncTabWithDisk,
+    toggleLineNumbers,
+    toggleWordWrap,
   ]);
 
   const onBrowserDrop = async (event: React.DragEvent) => {
@@ -1950,6 +2018,10 @@ function App() {
 
   const previewable = activeTab ? isMarkdownFile(activeTab.name) : false;
   const showPreview = previewable && previewVisible;
+  const visibleRecentPaths = recentPaths.slice(
+    0,
+    behaviorSettings.recentFilesLimit,
+  );
   const contextMenuTab = contextMenu
     ? (tabs.find((tab) => tab.id === contextMenu.tabId) ?? null)
     : null;
@@ -1960,7 +2032,6 @@ function App() {
   }> = [
     { command: "undo", label: text.undo, shortcut: "Ctrl+Z" },
     { command: "redo", label: text.redo, shortcut: "Ctrl+Y" },
-    { command: "selectAll", label: text.selectAll, shortcut: "Ctrl+A" },
     { command: "find", label: text.findReplace, shortcut: "Ctrl+F" },
     { command: "goToLine", label: text.goToLine, shortcut: "Ctrl+G" },
     {
@@ -2000,6 +2071,7 @@ function App() {
     });
   }, [uiLanguage]);
   const closeApplicationMenu = () => {
+    setRecentMenuOpen(false);
     setAppSubmenu(null);
     setMenuOpen(false);
   };
@@ -2084,7 +2156,7 @@ function App() {
                 </button>
                 {appSubmenu === "file" ? (
                   <div
-                    className="app-submenu"
+                    className="app-submenu file-menu"
                     role="menu"
                     aria-label={text.file}
                   >
@@ -2112,6 +2184,60 @@ function App() {
                       <span>{text.newFile}</span>
                       <kbd>Ctrl+N</kbd>
                     </button>
+                    <div className="menu-parent">
+                      <button
+                        className="menu-item menu-parent-trigger"
+                        type="button"
+                        role="menuitem"
+                        aria-haspopup="menu"
+                        aria-expanded={recentMenuOpen}
+                        onMouseEnter={() => setRecentMenuOpen(true)}
+                        onClick={() => setRecentMenuOpen((current) => !current)}
+                      >
+                        <span>{text.recentlyOpened}</span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className={`menu-chevron ${
+                            recentMenuOpen ? "is-open" : ""
+                          }`}
+                          size={14}
+                        />
+                      </button>
+                      {recentMenuOpen ? (
+                        <div
+                          className="app-submenu recent-files-menu"
+                          role="menu"
+                          aria-label={text.recentlyOpened}
+                        >
+                          {visibleRecentPaths.length > 0 ? (
+                            visibleRecentPaths.map((path) => (
+                              <button
+                                key={path}
+                                className="menu-item recent-file-item"
+                                type="button"
+                                role="menuitem"
+                                title={displayPath(path)}
+                                onClick={() => {
+                                  closeApplicationMenu();
+                                  void openPaths([path]);
+                                }}
+                              >
+                                <span>{fileName(path)}</span>
+                              </button>
+                            ))
+                          ) : (
+                            <button
+                              className="menu-item"
+                              type="button"
+                              role="menuitem"
+                              disabled
+                            >
+                              <span>{text.noRecentFiles}</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
                     <button
                       className="menu-item"
                       type="button"
@@ -2149,28 +2275,11 @@ function App() {
                       role="menuitem"
                       onClick={() => {
                         closeApplicationMenu();
-                        void openSettingsFile();
+                        closeApp();
                       }}
                     >
-                      <span>{text.settings}</span>
-                      <kbd>Ctrl+,</kbd>
-                    </button>
-                    <button
-                      className="menu-item"
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closeApplicationMenu();
-                        setThemeMode((current) =>
-                          current === "dark" ? "light" : "dark",
-                        );
-                      }}
-                    >
-                      <span>
-                        {themeMode === "dark"
-                          ? text.useLightTheme
-                          : text.useDarkTheme}
-                      </span>
+                      <span>{text.exit}</span>
+                      <kbd>Alt+F4</kbd>
                     </button>
                   </div>
                 ) : null}
@@ -2218,17 +2327,46 @@ function App() {
                         <kbd>{shortcut}</kbd>
                       </button>
                     ))}
-                    <div className="menu-separator" role="separator" />
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="menu-parent">
+                <button
+                  className="menu-item menu-parent-trigger"
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={appSubmenu === "tools"}
+                  onMouseEnter={() => setAppSubmenu("tools")}
+                  onClick={() =>
+                    setAppSubmenu((current) =>
+                      current === "tools" ? null : "tools",
+                    )
+                  }
+                >
+                  <span>{text.tools}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={`menu-chevron ${
+                      appSubmenu === "tools" ? "is-open" : ""
+                    }`}
+                    size={14}
+                  />
+                </button>
+                {appSubmenu === "tools" ? (
+                  <div
+                    className="app-submenu"
+                    role="menu"
+                    aria-label={text.tools}
+                  >
                     <button
                       className="menu-item"
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         closeApplicationMenu();
-                        setEditorSettings((current) => ({
-                          ...current,
-                          lineNumbers: !current.lineNumbers,
-                        }));
+                        toggleLineNumbers();
                       }}
                     >
                       <span>
@@ -2236,6 +2374,7 @@ function App() {
                           ? text.hideLineNumbers
                           : text.showLineNumbers}
                       </span>
+                      <kbd>{TOGGLE_LINE_NUMBERS_SHORTCUT}</kbd>
                     </button>
                     <button
                       className="menu-item"
@@ -2243,10 +2382,7 @@ function App() {
                       role="menuitem"
                       onClick={() => {
                         closeApplicationMenu();
-                        setEditorSettings((current) => ({
-                          ...current,
-                          wordWrap: !current.wordWrap,
-                        }));
+                        toggleWordWrap();
                       }}
                     >
                       <span>
@@ -2254,6 +2390,35 @@ function App() {
                           ? text.disableWordWrap
                           : text.enableWordWrap}
                       </span>
+                      <kbd>{TOGGLE_WORD_WRAP_SHORTCUT}</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        toggleThemeMode();
+                      }}
+                    >
+                      <span>
+                        {themeMode === "dark"
+                          ? text.useLightTheme
+                          : text.useDarkTheme}
+                      </span>
+                    </button>
+                    <div className="menu-separator" role="separator" />
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        void openSettingsFile();
+                      }}
+                    >
+                      <span>{text.settings}</span>
+                      <kbd>Ctrl+,</kbd>
                     </button>
                   </div>
                 ) : null}
@@ -2269,19 +2434,6 @@ function App() {
                 }}
               >
                 <span>{text.about}</span>
-              </button>
-
-              <button
-                className="menu-item"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  closeApplicationMenu();
-                  closeApp();
-                }}
-              >
-                <span>{text.exit}</span>
-                <kbd>Alt+F4</kbd>
               </button>
             </div>
           ) : null}

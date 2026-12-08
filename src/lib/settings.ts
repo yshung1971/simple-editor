@@ -8,6 +8,11 @@ import type {
   UserSettings,
   WindowSettings,
 } from "../types";
+import {
+  DEFAULT_RECENT_FILES,
+  MAX_RECENT_FILES,
+  MIN_RECENT_FILES,
+} from "./recentFiles.ts";
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   fontFamily: "Cascadia Code",
@@ -31,6 +36,7 @@ export const DEFAULT_BEHAVIOR_SETTINGS: BehaviorSettings = {
   restoreUnsavedTabs: true,
   confirmOnClose: true,
   instanceMode: "multi",
+  recentFilesLimit: DEFAULT_RECENT_FILES,
 };
 
 export const DEFAULT_WINDOW_SETTINGS: WindowSettings = {
@@ -175,6 +181,16 @@ export function normalizeUserSettings(value: unknown): UserSettings {
         DEFAULT_BEHAVIOR_SETTINGS.confirmOnClose,
       ),
       instanceMode,
+      recentFilesLimit: Math.round(
+        clamp(
+          finiteNumber(
+            behavior.recentFilesLimit,
+            DEFAULT_BEHAVIOR_SETTINGS.recentFilesLimit,
+          ),
+          MIN_RECENT_FILES,
+          MAX_RECENT_FILES,
+        ),
+      ),
     },
     window: {
       width: Math.round(

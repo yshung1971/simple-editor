@@ -22,6 +22,7 @@ test("workspace snapshots retain unsaved content for hot exit", () => {
     previewVisible: true,
     splitPercent: 0.5,
     zoomLevel: 1,
+    recentPaths: ["C:\\notes\\today.md"],
     updatedAt: 123,
   });
 
@@ -29,4 +30,5 @@ test("workspace snapshots retain unsaved content for hot exit", () => {
   assert.equal(snapshot.updatedAt, 123);
   assert.equal(snapshot.tabs[0].content, "unsaved editor content");
   assert.equal(snapshot.activeTabId, "tab-1");
+  assert.deepEqual(snapshot.recentPaths, ["C:\\notes\\today.md"]);
 });

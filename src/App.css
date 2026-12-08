@@ -247,14 +247,20 @@ button:focus-visible,
   left: calc(100% + 6px);
   z-index: 2;
   width: 238px;
-  max-height: calc(100vh - 44px);
+  max-height: calc(100vh - 128px);
   padding: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--surface-raised);
   box-shadow: var(--shadow);
+}
+
+.app-submenu.file-menu {
+  overflow: visible;
 }
 
 .about-backdrop {
@@ -478,6 +484,13 @@ button:focus-visible,
   font-family: inherit;
   font-size: 11px;
   font-weight: 400;
+}
+
+.recent-file-item span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .menu-separator {

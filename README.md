@@ -268,7 +268,7 @@ C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 開啟方式：
 
 1. 點擊左上角選單按鈕。
-2. 選擇 **File → Settings**。
+2. 選擇 **Tools → Settings**。
 3. 或使用 `Ctrl+,`。
 
 從 Settings 分頁儲存後，大多數 UI 設定會立即套用。
@@ -302,7 +302,8 @@ C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
   "behavior": {
     "restoreUnsavedTabs": true,
     "confirmOnClose": true,
-    "instanceMode": "multi"
+    "instanceMode": "multi",
+    "recentFilesLimit": 5
   },
   "window": {
     "width": 1200,
@@ -351,9 +352,13 @@ C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 | `behavior.restoreUnsavedTabs` | `true`、`false`       | `true`    | 啟用 hot exit，恢復分頁、內容、游標與捲動位置             |
 | `behavior.confirmOnClose`     | `true`、`false`       | `true`    | 關閉未儲存「分頁」時顯示確認；關閉整個視窗仍使用 hot exit |
 | `behavior.instanceMode`       | `"single"`、`"multi"` | `"multi"` | `single` 重用既有視窗；`multi` 允許獨立 process／window   |
+| `behavior.recentFilesLimit`   | 整數 `3`–`10`         | `5`       | File → Recently Opened 顯示的檔案數量                     |
 
 `instanceMode` 會在 Tauri 啟動時讀取。切換前請完全結束所有 Simple Editor
 process。
+
+`recentFilesLimit` 只控制選單顯示數量；最近開啟的檔案路徑保存在 workspace
+session，不會寫入 `settings.json`。
 
 #### Window Settings
 
@@ -491,7 +496,7 @@ Settings are stored at:
 %APPDATA%\com.yshung.simpleeditor\settings.json
 ```
 
-Open **Menu → File → Settings** or press `Ctrl+,`.
+Open **Menu → Tools → Settings** or press `Ctrl+,`.
 
 Supported values are identical to the Traditional Chinese settings tables above.
 The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.md).

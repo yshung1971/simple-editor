@@ -7,6 +7,7 @@ type WorkspaceSnapshotInput = {
   previewVisible: boolean;
   splitPercent: number;
   zoomLevel: number;
+  recentPaths: readonly string[];
   updatedAt?: number;
 };
 
@@ -17,12 +18,14 @@ export function createWorkspaceSnapshot({
   previewVisible,
   splitPercent,
   zoomLevel,
+  recentPaths,
   updatedAt = Date.now(),
 }: WorkspaceSnapshotInput): WorkspaceSnapshot {
   return {
     version: 1,
     updatedAt,
     tabs,
+    recentPaths: [...recentPaths],
     activeTabId,
     themeMode,
     previewVisible,

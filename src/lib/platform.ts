@@ -7,6 +7,7 @@ import type {
   WindowSettings,
   WorkspaceSnapshot,
 } from "../types";
+import { normalizeRecentPaths } from "./recentFiles";
 import { parseUserSettings, serializeUserSettings } from "./settings";
 import { normalizeExternalUrl } from "./url";
 
@@ -386,7 +387,11 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
         // Skip files that disappeared while the workspace was closed.
       }
     }
-    return { ...restored, tabs };
+    return {
+      ...restored,
+      tabs,
+      recentPaths: normalizeRecentPaths(restored.recentPaths),
+    };
   } catch {
     return null;
   }

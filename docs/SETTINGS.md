@@ -45,7 +45,8 @@ Saving that tab applies most settings immediately. Some settings, such as
   "behavior": {
     "restoreUnsavedTabs": true,
     "confirmOnClose": true,
-    "instanceMode": "multi"
+    "instanceMode": "multi",
+    "recentFilesLimit": 5
   },
   "window": {
     "width": 1200,
@@ -106,9 +107,13 @@ Saving that tab applies most settings immediately. Some settings, such as
 | `behavior.restoreUnsavedTabs` | `true`, `false` | `true` | Restores open tabs, unsaved content, cursor positions, and scroll positions after restart. |
 | `behavior.confirmOnClose` | `true`, `false` | `true` | Shows the unsaved-content confirmation before closing dirty tabs. App/window close always uses hot exit instead of this confirmation. |
 | `behavior.instanceMode` | `"single"`, `"multi"` | `"multi"` | `single` focuses the existing window and opens requested files as tabs. `multi` allows independent processes and windows. |
+| `behavior.recentFilesLimit` | Integer `3` to `10` | `5` | Number of entries shown under File > Recently Opened. |
 
 `instanceMode` is read before the Tauri application starts. Completely close all
 Simple Editor processes before changing between `single` and `multi`.
+
+`recentFilesLimit` only controls the number shown in the menu. Recent file paths
+are stored in the workspace session and are not written into `settings.json`.
 
 ## Window Parameters
 

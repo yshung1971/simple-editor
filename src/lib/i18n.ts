@@ -6,6 +6,7 @@ export type AppText = {
   applicationMenu: string;
   file: string;
   edit: string;
+  tools: string;
   about: string;
   aboutTitle: string;
   aboutDescription: string;
@@ -15,11 +16,12 @@ export type AppText = {
   built: string;
   openFile: string;
   newFile: string;
+  recentlyOpened: string;
+  noRecentFiles: string;
   save: string;
   saveAs: string;
   undo: string;
   redo: string;
-  selectAll: string;
   findReplace: string;
   goToLine: string;
   toggleLineComment: string;
@@ -94,6 +96,7 @@ const EN_TEXT: AppText = {
   applicationMenu: "Application menu",
   file: "File",
   edit: "Edit",
+  tools: "Tools",
   about: "About",
   aboutTitle: "About Simple Editor",
   aboutDescription:
@@ -104,11 +107,12 @@ const EN_TEXT: AppText = {
   built: "Built",
   openFile: "Open file",
   newFile: "New file",
+  recentlyOpened: "Recently Opened",
+  noRecentFiles: "No recent files",
   save: "Save",
   saveAs: "Save As",
   undo: "Undo",
   redo: "Redo",
-  selectAll: "Select All",
   findReplace: "Find and Replace",
   goToLine: "Go to Line",
   toggleLineComment: "Toggle Comment",
@@ -187,6 +191,7 @@ const ZH_TW_TEXT: AppText = {
   applicationMenu: "應用程式選單",
   file: "檔案",
   edit: "編輯",
+  tools: "工具",
   about: "關於",
   aboutTitle: "關於 Simple Editor",
   aboutDescription:
@@ -197,11 +202,12 @@ const ZH_TW_TEXT: AppText = {
   built: "建置時間",
   openFile: "開啟檔案",
   newFile: "新增檔案",
+  recentlyOpened: "最近開啟",
+  noRecentFiles: "沒有最近開啟的檔案",
   save: "儲存",
   saveAs: "另存新檔",
   undo: "復原",
   redo: "重做",
-  selectAll: "全選",
   findReplace: "尋找與取代",
   goToLine: "前往行",
   toggleLineComment: "切換註解",

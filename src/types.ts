@@ -19,6 +19,7 @@ export type WorkspaceSnapshot = {
   version: 1;
   updatedAt: number;
   tabs: EditorTab[];
+  recentPaths?: string[];
   activeTabId: string | null;
   themeMode: ThemeMode;
   previewVisible: boolean;
@@ -48,6 +49,7 @@ export type BehaviorSettings = {
   restoreUnsavedTabs: boolean;
   confirmOnClose: boolean;
   instanceMode: InstanceMode;
+  recentFilesLimit: number;
 };
 
 export type WindowSettings = {
