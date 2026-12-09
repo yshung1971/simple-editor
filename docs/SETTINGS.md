@@ -12,9 +12,11 @@ For the current user, this normally resolves to:
 C:\Users\<user>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 ```
 
-Open **Menu > Settings** in the app to edit the active settings file directly.
-Saving that tab applies most settings immediately. Some settings, such as
-`behavior.instanceMode`, are read only when a new process starts.
+Open **Menu > Tools > Settings** or press `Ctrl+,` to use the GUI Settings
+dialog. Choose **Open settings.json** in the dialog for direct JSON editing.
+Saving GUI changes writes the active settings file and applies most settings
+immediately. Some settings, such as `behavior.instanceMode`, are read only when
+a new process starts.
 
 ## Version 5 Example
 
@@ -125,7 +127,8 @@ are stored in the workspace session and are not written into `settings.json`.
 ## Applying Changes
 
 - Most settings loaded from this file are applied when the app starts.
-- Saving the file from Simple Editor's Settings tab applies most UI settings immediately.
+- Saving GUI Settings or an edited `settings.json` tab applies most UI settings
+  immediately.
 - `behavior.instanceMode` requires a complete process restart.
 - Window dimensions are also persisted automatically when the window is closed.
 - App/window close writes the complete workspace before exiting, so unsaved

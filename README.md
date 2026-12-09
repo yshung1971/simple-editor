@@ -270,8 +270,10 @@ C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 1. 點擊左上角選單按鈕。
 2. 選擇 **Tools → Settings**。
 3. 或使用 `Ctrl+,`。
+4. GUI Settings 左下角可選擇 **Open settings.json** 進入進階 JSON 模式。
 
-從 Settings 分頁儲存後，大多數 UI 設定會立即套用。
+在 GUI Settings 按下 **Save changes** 後，設定會寫入 `settings.json`，大多數
+UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個分類。
 
 #### 完整預設內容
 
@@ -496,7 +498,8 @@ Settings are stored at:
 %APPDATA%\com.yshung.simpleeditor\settings.json
 ```
 
-Open **Menu → Tools → Settings** or press `Ctrl+,`.
+Open **Menu → Tools → Settings** or press `Ctrl+,`. Use the GUI controls for
+common preferences, or choose **Open settings.json** for advanced direct editing.
 
 Supported values are identical to the Traditional Chinese settings tables above.
 The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.md).

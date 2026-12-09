@@ -34,6 +34,7 @@ import {
   type EditorPaneHandle,
 } from "./components/EditorPane";
 import type { MarkdownPreviewHandle } from "./components/MarkdownPreview";
+import { SettingsDialog } from "./components/SettingsDialog";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
 import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
@@ -80,6 +81,7 @@ import {
   DEFAULT_EDITOR_SETTINGS,
   DEFAULT_PREVIEW_SETTINGS,
   DEFAULT_WINDOW_SETTINGS,
+  normalizeUserSettings,
   parseUserSettings,
   serializeUserSettings,
 } from "./lib/settings";
@@ -171,6 +173,7 @@ function App() {
   const [appSubmenu, setAppSubmenu] = useState<AppSubmenu | null>(null);
   const [recentMenuOpen, setRecentMenuOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [tabScrollState, setTabScrollState] = useState({
     hasOverflow: false,
     canScrollLeft: false,
@@ -1218,6 +1221,49 @@ function App() {
     }
   }, [currentSettings, showError]);
 
+  const openAdvancedSettings = useCallback(() => {
+    setSettingsOpen(false);
+    void openSettingsFile();
+  }, [openSettingsFile]);
+
+  const saveGuiSettings = useCallback(
+    async (settings: UserSettings) => {
+      if (settingsTabDirty) {
+        showError(
+          "Save or close the edited settings.json tab before applying GUI settings.",
+        );
+        return false;
+      }
+
+      const normalized = normalizeUserSettings(settings);
+      const saved = await persistCurrentSettings(normalized);
+      if (!saved) {
+        return false;
+      }
+
+      applyUserSettings(normalized);
+      if (settingsFilePath) {
+        const content = serializeUserSettings(normalized);
+        setTabs((current) =>
+          current.map((tab) =>
+            samePath(tab.path, settingsFilePath)
+              ? { ...tab, content, savedContent: content }
+              : tab,
+          ),
+        );
+      }
+      setSettingsOpen(false);
+      return true;
+    },
+    [
+      applyUserSettings,
+      persistCurrentSettings,
+      settingsFilePath,
+      settingsTabDirty,
+      showError,
+    ],
+  );
+
   const saveTab = useCallback(
     async (
       tabId: string,
@@ -1848,7 +1894,7 @@ function App() {
         createNewTab();
       } else if (event.key === ",") {
         event.preventDefault();
-        void openSettingsFile();
+        setSettingsOpen(true);
       } else if (event.key.toLowerCase() === "w") {
         event.preventDefault();
         if (activeTabIdRef.current) {
@@ -1866,7 +1912,6 @@ function App() {
     compactLayout,
     createNewTab,
     openFilePicker,
-    openSettingsFile,
     pendingCloseTabIds,
     pendingExternalReload,
     saveTab,
@@ -2414,7 +2459,7 @@ function App() {
                       role="menuitem"
                       onClick={() => {
                         closeApplicationMenu();
-                        void openSettingsFile();
+                        setSettingsOpen(true);
                       }}
                     >
                       <span>{text.settings}</span>
@@ -3067,15 +3112,18 @@ function App() {
         </div>
       ) : null}
 
+      {settingsOpen ? (
+        <SettingsDialog
+          settings={currentSettings}
+          language={uiLanguage}
+          onClose={() => setSettingsOpen(false)}
+          onSave={saveGuiSettings}
+          onOpenAdvanced={openAdvancedSettings}
+        />
+      ) : null}
+
       {aboutOpen ? (
-        <div
-          className="modal-backdrop about-backdrop"
-          onMouseDown={(event) => {
-            if (event.button === 0 && event.target === event.currentTarget) {
-              setAboutOpen(false);
-            }
-          }}
-        >
+        <div className="modal-backdrop about-backdrop">
           <section
             className="about-window"
             role="dialog"

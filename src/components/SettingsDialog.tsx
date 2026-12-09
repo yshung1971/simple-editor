@@ -1,0 +1,690 @@
+import {
+  Check,
+  FileJson2,
+  LayoutPanelTop,
+  MonitorCog,
+  SlidersHorizontal,
+  Type,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { normalizeUserSettings } from "../lib/settings.ts";
+import type {
+  BehaviorSettings,
+  EditorSettings,
+  PreviewSettings,
+  UiLanguage,
+  UserSettings,
+} from "../types";
+
+type SettingsSection = "general" | "editor" | "preview" | "behavior";
+
+type SettingsDialogProps = {
+  settings: UserSettings;
+  language: UiLanguage;
+  onClose: () => void;
+  onSave: (settings: UserSettings) => Promise<boolean>;
+  onOpenAdvanced: () => void;
+};
+
+const COPY = {
+  en: {
+    title: "Settings",
+    subtitle: "Changes are saved to settings.json",
+    general: "General",
+    editor: "Editor",
+    preview: "Preview",
+    behavior: "Behavior",
+    generalTitle: "General",
+    generalDescription: "Appearance, language, workspace layout, and history.",
+    editorTitle: "Editor",
+    editorDescription: "Typography and editing behavior for the source editor.",
+    previewTitle: "Preview",
+    previewDescription: "Reading layout and typography for Markdown preview.",
+    behaviorTitle: "Behavior",
+    behaviorDescription: "Startup, window, and close behavior.",
+    appearance: "Appearance",
+    theme: "Theme",
+    themeDescription: "Switch the entire application between light and dark.",
+    dark: "Dark",
+    light: "Light",
+    language: "Interface language",
+    languageDescription: "Language used by menus, dialogs, and status text.",
+    zoom: "Interface zoom",
+    zoomDescription: "Scale the whole application interface.",
+    split: "Editor / preview split",
+    splitDescription: "Initial width allocated to the editor.",
+    previewVisible: "Show Markdown preview",
+    previewVisibleDescription: "Use the split preview when opening Markdown.",
+    recentLimit: "Recently Opened entries",
+    recentLimitDescription: "Show between 3 and 10 files in the File menu.",
+    fontFamily: "Font family",
+    fontSize: "Font size",
+    lineHeight: "Line height",
+    tabSize: "Tab size",
+    lineNumbers: "Line numbers",
+    lineNumbersDescription: "Show the gutter with line numbers.",
+    wordWrap: "Word wrap",
+    wordWrapDescription: "Wrap long lines to the editor width.",
+    previewWidth: "Content width",
+    tableFontSize: "Table font size",
+    codeFontSize: "Code font size",
+    badgeHeight: "Badge height",
+    restoreTabs: "Restore unsaved tabs",
+    restoreTabsDescription:
+      "Restore tabs, content, cursors, and scroll positions.",
+    confirmClose: "Confirm before closing dirty tabs",
+    confirmCloseDescription: "Ask before closing a modified tab.",
+    instanceMode: "Instance mode",
+    instanceModeDescription: "Choose whether opening files reuses this window.",
+    single: "Single window",
+    multi: "Multiple windows",
+    restartNote: "Instance mode takes effect after a full restart.",
+    advanced: "Open settings.json",
+    cancel: "Cancel",
+    save: "Save changes",
+    saving: "Saving...",
+    close: "Close settings",
+  },
+  "zh-TW": {
+    title: "設定",
+    subtitle: "變更會儲存到 settings.json",
+    general: "一般",
+    editor: "編輯器",
+    preview: "預覽",
+    behavior: "行為",
+    generalTitle: "一般設定",
+    generalDescription: "外觀、語言、工作區比例與最近開啟紀錄。",
+    editorTitle: "編輯器",
+    editorDescription: "原始碼編輯器的字型與編輯行為。",
+    previewTitle: "預覽",
+    previewDescription: "Markdown 預覽的閱讀版面與字型。",
+    behaviorTitle: "行為",
+    behaviorDescription: "啟動、視窗與關閉行為。",
+    appearance: "外觀",
+    theme: "主題",
+    themeDescription: "在淺色與深色介面之間切換。",
+    dark: "深色",
+    light: "淺色",
+    language: "介面語言",
+    languageDescription: "選單、對話框與狀態列使用的語言。",
+    zoom: "介面縮放",
+    zoomDescription: "縮放整個應用程式介面。",
+    split: "編輯器／預覽比例",
+    splitDescription: "編輯器初始分配的工作區寬度。",
+    previewVisible: "顯示 Markdown 預覽",
+    previewVisibleDescription: "開啟 Markdown 時使用分割預覽。",
+    recentLimit: "最近開啟筆數",
+    recentLimitDescription: "File 選單顯示 3 到 10 個最近檔案。",
+    fontFamily: "字型家族",
+    fontSize: "字級",
+    lineHeight: "行高",
+    tabSize: "Tab 寬度",
+    lineNumbers: "行號",
+    lineNumbersDescription: "顯示左側行號欄。",
+    wordWrap: "自動換行",
+    wordWrapDescription: "將過長的行折行到編輯器寬度。",
+    previewWidth: "內容寬度",
+    tableFontSize: "表格字級",
+    codeFontSize: "程式碼字級",
+    badgeHeight: "Badge 高度",
+    restoreTabs: "恢復未儲存分頁",
+    restoreTabsDescription: "恢復分頁、內容、游標與捲動位置。",
+    confirmClose: "關閉未儲存分頁前確認",
+    confirmCloseDescription: "關閉已修改的分頁前顯示確認。",
+    instanceMode: "執行個體模式",
+    instanceModeDescription: "選擇開啟檔案時是否重用目前視窗。",
+    single: "單一視窗",
+    multi: "多視窗",
+    restartNote: "執行個體模式需完全重新啟動後生效。",
+    advanced: "開啟 settings.json",
+    cancel: "取消",
+    save: "儲存變更",
+    saving: "儲存中...",
+    close: "關閉設定",
+  },
+} as const;
+
+const sections: SettingsSection[] = [
+  "general",
+  "editor",
+  "preview",
+  "behavior",
+];
+
+const sectionIcons = {
+  general: SlidersHorizontal,
+  editor: Type,
+  preview: LayoutPanelTop,
+  behavior: MonitorCog,
+};
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: Array<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="settings-segmented" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          className={option.value === value ? "is-selected" : ""}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="settings-toggle-row">
+      <span>
+        <strong>{label}</strong>
+        <small>{description}</small>
+      </span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
+  );
+}
+
+function SectionHeading({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <header className="settings-section-heading">
+      <h3>{title}</h3>
+      <p>{description}</p>
+    </header>
+  );
+}
+
+export function SettingsDialog({
+  settings,
+  language,
+  onClose,
+  onSave,
+  onOpenAdvanced,
+}: SettingsDialogProps) {
+  const copy = COPY[language];
+  const [draft, setDraft] = useState(() => normalizeUserSettings(settings));
+  const [activeSection, setActiveSection] =
+    useState<SettingsSection>("general");
+  const [saving, setSaving] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => window.removeEventListener("keydown", closeOnEscape, true);
+  }, [onClose]);
+
+  const updateEditor = (patch: Partial<EditorSettings>) => {
+    setDraft((current) => ({
+      ...current,
+      editor: { ...current.editor, ...patch },
+    }));
+  };
+  const updatePreview = (patch: Partial<PreviewSettings>) => {
+    setDraft((current) => ({
+      ...current,
+      preview: { ...current.preview, ...patch },
+    }));
+  };
+  const updateBehavior = (patch: Partial<BehaviorSettings>) => {
+    setDraft((current) => ({
+      ...current,
+      behavior: { ...current.behavior, ...patch },
+    }));
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    const saved = await onSave(normalizeUserSettings(draft));
+    if (!saved) {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop settings-backdrop">
+      <form
+        className="settings-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-dialog-title"
+        onSubmit={(event) => void submit(event)}
+      >
+        <header className="settings-dialog-header">
+          <div className="settings-dialog-title">
+            <span className="settings-dialog-icon">
+              <SlidersHorizontal size={19} />
+            </span>
+            <span>
+              <h2 id="settings-dialog-title">{copy.title}</h2>
+              <p>{copy.subtitle}</p>
+            </span>
+          </div>
+          <button
+            className="dialog-close-button"
+            ref={closeButtonRef}
+            type="button"
+            aria-label={copy.close}
+            title={copy.close}
+            onClick={onClose}
+          >
+            <X size={17} />
+          </button>
+        </header>
+
+        <div className="settings-dialog-layout">
+          <nav className="settings-nav" role="tablist" aria-label={copy.title}>
+            {sections.map((section) => {
+              const Icon = sectionIcons[section];
+              return (
+                <button
+                  key={section}
+                  className={section === activeSection ? "is-active" : ""}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === activeSection}
+                  onClick={() => setActiveSection(section)}
+                >
+                  <Icon size={16} />
+                  <span>{copy[section]}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="settings-content" role="tabpanel">
+            {activeSection === "general" ? (
+              <div className="settings-section">
+                <SectionHeading
+                  title={copy.generalTitle}
+                  description={copy.generalDescription}
+                />
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <span>
+                      <strong>{copy.theme}</strong>
+                      <small>{copy.themeDescription}</small>
+                    </span>
+                    <Segmented
+                      label={copy.theme}
+                      value={draft.themeMode}
+                      options={[
+                        { value: "dark", label: copy.dark },
+                        { value: "light", label: copy.light },
+                      ]}
+                      onChange={(themeMode) =>
+                        setDraft((current) => ({ ...current, themeMode }))
+                      }
+                    />
+                  </div>
+                  <div className="settings-row">
+                    <span>
+                      <strong>{copy.language}</strong>
+                      <small>{copy.languageDescription}</small>
+                    </span>
+                    <Segmented
+                      label={copy.language}
+                      value={draft.uiLanguage}
+                      options={[
+                        { value: "en", label: "English" },
+                        { value: "zh-TW", label: "繁體中文" },
+                      ]}
+                      onChange={(uiLanguage) =>
+                        setDraft((current) => ({ ...current, uiLanguage }))
+                      }
+                    />
+                  </div>
+                  <label className="settings-row">
+                    <span>
+                      <strong>{copy.zoom}</strong>
+                      <small>{copy.zoomDescription}</small>
+                    </span>
+                    <span className="settings-range">
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="2"
+                        step="0.1"
+                        value={draft.zoomLevel}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            zoomLevel: Number(event.target.value),
+                          }))
+                        }
+                      />
+                      <output>{Math.round(draft.zoomLevel * 100)}%</output>
+                    </span>
+                  </label>
+                  <label className="settings-row">
+                    <span>
+                      <strong>{copy.split}</strong>
+                      <small>{copy.splitDescription}</small>
+                    </span>
+                    <span className="settings-range">
+                      <input
+                        type="range"
+                        min="0.25"
+                        max="0.75"
+                        step="0.05"
+                        value={draft.splitPercent}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            splitPercent: Number(event.target.value),
+                          }))
+                        }
+                      />
+                      <output>{Math.round(draft.splitPercent * 100)}%</output>
+                    </span>
+                  </label>
+                </div>
+                <ToggleRow
+                  label={copy.previewVisible}
+                  description={copy.previewVisibleDescription}
+                  checked={draft.previewVisible}
+                  onChange={(previewVisible) =>
+                    setDraft((current) => ({ ...current, previewVisible }))
+                  }
+                />
+                <label className="settings-field">
+                  <span>{copy.recentLimit}</span>
+                  <small>{copy.recentLimitDescription}</small>
+                  <input
+                    type="number"
+                    min="3"
+                    max="10"
+                    step="1"
+                    value={draft.behavior.recentFilesLimit}
+                    onChange={(event) =>
+                      updateBehavior({
+                        recentFilesLimit: Number(event.target.value),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            ) : null}
+
+            {activeSection === "editor" ? (
+              <div className="settings-section">
+                <SectionHeading
+                  title={copy.editorTitle}
+                  description={copy.editorDescription}
+                />
+                <div className="settings-control-grid">
+                  <label className="settings-field settings-field-wide">
+                    <span>{copy.fontFamily}</span>
+                    <input
+                      type="text"
+                      value={draft.editor.fontFamily}
+                      onChange={(event) =>
+                        updateEditor({ fontFamily: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.fontSize}</span>
+                    <input
+                      type="number"
+                      min="10"
+                      max="32"
+                      step="0.5"
+                      value={draft.editor.fontSize}
+                      onChange={(event) =>
+                        updateEditor({ fontSize: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.lineHeight}</span>
+                    <input
+                      type="number"
+                      min="1.1"
+                      max="2.4"
+                      step="0.05"
+                      value={draft.editor.lineHeight}
+                      onChange={(event) =>
+                        updateEditor({ lineHeight: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.tabSize}</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="8"
+                      step="1"
+                      value={draft.editor.tabSize}
+                      onChange={(event) =>
+                        updateEditor({ tabSize: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                </div>
+                <div className="settings-toggle-stack">
+                  <ToggleRow
+                    label={copy.lineNumbers}
+                    description={copy.lineNumbersDescription}
+                    checked={draft.editor.lineNumbers}
+                    onChange={(lineNumbers) => updateEditor({ lineNumbers })}
+                  />
+                  <ToggleRow
+                    label={copy.wordWrap}
+                    description={copy.wordWrapDescription}
+                    checked={draft.editor.wordWrap}
+                    onChange={(wordWrap) => updateEditor({ wordWrap })}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {activeSection === "preview" ? (
+              <div className="settings-section">
+                <SectionHeading
+                  title={copy.previewTitle}
+                  description={copy.previewDescription}
+                />
+                <div className="settings-control-grid">
+                  <label className="settings-field settings-field-wide">
+                    <span>{copy.fontFamily}</span>
+                    <input
+                      type="text"
+                      value={draft.preview.fontFamily}
+                      onChange={(event) =>
+                        updatePreview({ fontFamily: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.fontSize}</span>
+                    <input
+                      type="number"
+                      min="10"
+                      max="32"
+                      step="0.5"
+                      value={draft.preview.fontSize}
+                      onChange={(event) =>
+                        updatePreview({ fontSize: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.previewWidth}</span>
+                    <input
+                      type="number"
+                      min="420"
+                      max="1600"
+                      step="10"
+                      value={draft.preview.maxWidth}
+                      onChange={(event) =>
+                        updatePreview({ maxWidth: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.tableFontSize}</span>
+                    <input
+                      type="number"
+                      min="10"
+                      max="32"
+                      step="0.5"
+                      value={draft.preview.tableFontSize}
+                      onChange={(event) =>
+                        updatePreview({
+                          tableFontSize: Number(event.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.codeFontSize}</span>
+                    <input
+                      type="number"
+                      min="10"
+                      max="32"
+                      step="0.5"
+                      value={draft.preview.codeFontSize}
+                      onChange={(event) =>
+                        updatePreview({
+                          codeFontSize: Number(event.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span>{copy.badgeHeight}</span>
+                    <input
+                      type="number"
+                      min="16"
+                      max="64"
+                      step="1"
+                      value={draft.preview.badgeHeight}
+                      onChange={(event) =>
+                        updatePreview({
+                          badgeHeight: Number(event.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+            ) : null}
+
+            {activeSection === "behavior" ? (
+              <div className="settings-section">
+                <SectionHeading
+                  title={copy.behaviorTitle}
+                  description={copy.behaviorDescription}
+                />
+                <div className="settings-toggle-stack">
+                  <ToggleRow
+                    label={copy.restoreTabs}
+                    description={copy.restoreTabsDescription}
+                    checked={draft.behavior.restoreUnsavedTabs}
+                    onChange={(restoreUnsavedTabs) =>
+                      updateBehavior({ restoreUnsavedTabs })
+                    }
+                  />
+                  <ToggleRow
+                    label={copy.confirmClose}
+                    description={copy.confirmCloseDescription}
+                    checked={draft.behavior.confirmOnClose}
+                    onChange={(confirmOnClose) =>
+                      updateBehavior({ confirmOnClose })
+                    }
+                  />
+                </div>
+                <div className="settings-row">
+                  <span>
+                    <strong>{copy.instanceMode}</strong>
+                    <small>{copy.instanceModeDescription}</small>
+                  </span>
+                  <Segmented
+                    label={copy.instanceMode}
+                    value={draft.behavior.instanceMode}
+                    options={[
+                      { value: "single", label: copy.single },
+                      { value: "multi", label: copy.multi },
+                    ]}
+                    onChange={(instanceMode) =>
+                      updateBehavior({ instanceMode })
+                    }
+                  />
+                </div>
+                <p className="settings-note">{copy.restartNote}</p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <footer className="settings-dialog-footer">
+          <button
+            className="settings-advanced-button"
+            type="button"
+            onClick={onOpenAdvanced}
+          >
+            <FileJson2 size={15} />
+            {copy.advanced}
+          </button>
+          <div className="settings-dialog-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={onClose}
+            >
+              {copy.cancel}
+            </button>
+            <button className="primary-button" type="submit" disabled={saving}>
+              <Check size={15} />
+              {saving ? copy.saving : copy.save}
+            </button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  );
+}
