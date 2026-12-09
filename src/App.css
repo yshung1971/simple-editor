@@ -1964,6 +1964,55 @@ button:focus-visible,
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
+.settings-number-control {
+  position: relative;
+}
+
+.settings-number-control input {
+  padding-right: 66px;
+  appearance: textfield;
+}
+
+.settings-number-control input::-webkit-inner-spin-button,
+.settings-number-control input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.settings-stepper {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  height: 28px;
+  gap: 2px;
+}
+
+.settings-stepper button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.settings-stepper button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.settings-stepper button:disabled {
+  color: var(--text-faint);
+  cursor: default;
+  opacity: 0.42;
+}
+
 .settings-control-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -2,12 +2,14 @@ import {
   Check,
   FileJson2,
   LayoutPanelTop,
+  Minus,
   MonitorCog,
+  Plus,
   SlidersHorizontal,
   Type,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { normalizeUserSettings } from "../lib/settings.ts";
 import type {
   BehaviorSettings,
@@ -85,6 +87,8 @@ const COPY = {
     save: "Save changes",
     saving: "Saving...",
     close: "Close settings",
+    decrease: "Decrease",
+    increase: "Increase",
   },
   "zh-TW": {
     title: "設定",
@@ -142,6 +146,8 @@ const COPY = {
     save: "儲存變更",
     saving: "儲存中...",
     close: "關閉設定",
+    decrease: "減少",
+    increase: "增加",
   },
 } as const;
 
@@ -210,6 +216,79 @@ function ToggleRow({
         onChange={(event) => onChange(event.target.checked)}
       />
     </label>
+  );
+}
+
+function NumberField({
+  label,
+  description,
+  value,
+  minimum,
+  maximum,
+  step,
+  decreaseLabel,
+  increaseLabel,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  value: number;
+  minimum: number;
+  maximum: number;
+  step: number;
+  decreaseLabel: string;
+  increaseLabel: string;
+  onChange: (value: number) => void;
+}) {
+  const labelId = useId();
+  const precision = Math.max(0, String(step).split(".")[1]?.length ?? 0);
+  const changeBy = (delta: number) => {
+    const next = Math.min(maximum, Math.max(minimum, value + delta));
+    onChange(Number(next.toFixed(precision)));
+  };
+
+  return (
+    <div className="settings-field">
+      <span id={labelId}>{label}</span>
+      {description ? <small>{description}</small> : null}
+      <div className="settings-number-control">
+        <input
+          type="number"
+          inputMode="decimal"
+          min={minimum}
+          max={maximum}
+          step={step}
+          value={value}
+          aria-labelledby={labelId}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            if (Number.isFinite(next)) {
+              onChange(next);
+            }
+          }}
+        />
+        <span className="settings-stepper">
+          <button
+            type="button"
+            aria-label={`${decreaseLabel} ${label}`}
+            title={`${decreaseLabel} ${label}`}
+            disabled={value <= minimum}
+            onClick={() => changeBy(-step)}
+          >
+            <Minus size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label={`${increaseLabel} ${label}`}
+            title={`${increaseLabel} ${label}`}
+            disabled={value >= maximum}
+            onClick={() => changeBy(step)}
+          >
+            <Plus size={13} />
+          </button>
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -429,22 +508,19 @@ export function SettingsDialog({
                     setDraft((current) => ({ ...current, previewVisible }))
                   }
                 />
-                <label className="settings-field">
-                  <span>{copy.recentLimit}</span>
-                  <small>{copy.recentLimitDescription}</small>
-                  <input
-                    type="number"
-                    min="3"
-                    max="10"
-                    step="1"
-                    value={draft.behavior.recentFilesLimit}
-                    onChange={(event) =>
-                      updateBehavior({
-                        recentFilesLimit: Number(event.target.value),
-                      })
-                    }
-                  />
-                </label>
+                <NumberField
+                  label={copy.recentLimit}
+                  description={copy.recentLimitDescription}
+                  value={draft.behavior.recentFilesLimit}
+                  minimum={3}
+                  maximum={10}
+                  step={1}
+                  decreaseLabel={copy.decrease}
+                  increaseLabel={copy.increase}
+                  onChange={(recentFilesLimit) =>
+                    updateBehavior({ recentFilesLimit })
+                  }
+                />
               </div>
             ) : null}
 
@@ -465,45 +541,36 @@ export function SettingsDialog({
                       }
                     />
                   </label>
-                  <label className="settings-field">
-                    <span>{copy.fontSize}</span>
-                    <input
-                      type="number"
-                      min="10"
-                      max="32"
-                      step="0.5"
-                      value={draft.editor.fontSize}
-                      onChange={(event) =>
-                        updateEditor({ fontSize: Number(event.target.value) })
-                      }
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>{copy.lineHeight}</span>
-                    <input
-                      type="number"
-                      min="1.1"
-                      max="2.4"
-                      step="0.05"
-                      value={draft.editor.lineHeight}
-                      onChange={(event) =>
-                        updateEditor({ lineHeight: Number(event.target.value) })
-                      }
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>{copy.tabSize}</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max="8"
-                      step="1"
-                      value={draft.editor.tabSize}
-                      onChange={(event) =>
-                        updateEditor({ tabSize: Number(event.target.value) })
-                      }
-                    />
-                  </label>
+                  <NumberField
+                    label={copy.fontSize}
+                    value={draft.editor.fontSize}
+                    minimum={10}
+                    maximum={32}
+                    step={0.5}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(fontSize) => updateEditor({ fontSize })}
+                  />
+                  <NumberField
+                    label={copy.lineHeight}
+                    value={draft.editor.lineHeight}
+                    minimum={1.1}
+                    maximum={2.4}
+                    step={0.05}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(lineHeight) => updateEditor({ lineHeight })}
+                  />
+                  <NumberField
+                    label={copy.tabSize}
+                    value={draft.editor.tabSize}
+                    minimum={1}
+                    maximum={8}
+                    step={1}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(tabSize) => updateEditor({ tabSize })}
+                  />
                 </div>
                 <div className="settings-toggle-stack">
                   <ToggleRow
@@ -539,77 +606,58 @@ export function SettingsDialog({
                       }
                     />
                   </label>
-                  <label className="settings-field">
-                    <span>{copy.fontSize}</span>
-                    <input
-                      type="number"
-                      min="10"
-                      max="32"
-                      step="0.5"
-                      value={draft.preview.fontSize}
-                      onChange={(event) =>
-                        updatePreview({ fontSize: Number(event.target.value) })
-                      }
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>{copy.previewWidth}</span>
-                    <input
-                      type="number"
-                      min="420"
-                      max="1600"
-                      step="10"
-                      value={draft.preview.maxWidth}
-                      onChange={(event) =>
-                        updatePreview({ maxWidth: Number(event.target.value) })
-                      }
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>{copy.tableFontSize}</span>
-                    <input
-                      type="number"
-                      min="10"
-                      max="32"
-                      step="0.5"
-                      value={draft.preview.tableFontSize}
-                      onChange={(event) =>
-                        updatePreview({
-                          tableFontSize: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>{copy.codeFontSize}</span>
-                    <input
-                      type="number"
-                      min="10"
-                      max="32"
-                      step="0.5"
-                      value={draft.preview.codeFontSize}
-                      onChange={(event) =>
-                        updatePreview({
-                          codeFontSize: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>{copy.badgeHeight}</span>
-                    <input
-                      type="number"
-                      min="16"
-                      max="64"
-                      step="1"
-                      value={draft.preview.badgeHeight}
-                      onChange={(event) =>
-                        updatePreview({
-                          badgeHeight: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </label>
+                  <NumberField
+                    label={copy.fontSize}
+                    value={draft.preview.fontSize}
+                    minimum={10}
+                    maximum={32}
+                    step={0.5}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(fontSize) => updatePreview({ fontSize })}
+                  />
+                  <NumberField
+                    label={copy.previewWidth}
+                    value={draft.preview.maxWidth}
+                    minimum={420}
+                    maximum={1600}
+                    step={10}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(maxWidth) => updatePreview({ maxWidth })}
+                  />
+                  <NumberField
+                    label={copy.tableFontSize}
+                    value={draft.preview.tableFontSize}
+                    minimum={10}
+                    maximum={32}
+                    step={0.5}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(tableFontSize) =>
+                      updatePreview({ tableFontSize })
+                    }
+                  />
+                  <NumberField
+                    label={copy.codeFontSize}
+                    value={draft.preview.codeFontSize}
+                    minimum={10}
+                    maximum={32}
+                    step={0.5}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(codeFontSize) => updatePreview({ codeFontSize })}
+                  />
+                  <NumberField
+                    label={copy.badgeHeight}
+                    value={draft.preview.badgeHeight}
+                    minimum={16}
+                    maximum={64}
+                    step={1}
+                    decreaseLabel={copy.decrease}
+                    increaseLabel={copy.increase}
+                    onChange={(badgeHeight) => updatePreview({ badgeHeight })}
+                  />
                 </div>
               </div>
             ) : null}
