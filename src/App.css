@@ -380,6 +380,26 @@ button:focus-visible,
   line-height: 1.65;
 }
 
+.about-vibe-coder {
+  margin: 0 0 20px;
+  padding: 9px 12px;
+  border-left: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-raised));
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.about-vibe-coder span {
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.about-vibe-coder strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .about-metadata {
   display: grid;
   grid-template-columns: 0.72fr 0.72fr 1.56fr;

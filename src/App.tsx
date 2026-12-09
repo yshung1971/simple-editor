@@ -3159,6 +3159,10 @@ function App() {
               </div>
               <div className="about-accent-line" aria-hidden="true" />
               <p className="about-description">{text.aboutDescription}</p>
+              <p className="about-vibe-coder">
+                <span>Vibe Coder:</span> Allen Hung{" "}
+                <strong>&ldquo;Tools suck, so I ViCo!&rdquo;</strong>
+              </p>
               <dl className="about-metadata">
                 <div>
                   <dt>{text.version}</dt>
