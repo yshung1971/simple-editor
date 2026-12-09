@@ -123,8 +123,10 @@ function MarkdownImage({ markdownPath, src, ...props }: MarkdownImageProps) {
   const [resolvedSource, setResolvedSource] = useState<string | undefined>(
     relativeSource ? undefined : src,
   );
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setFailed(false);
     if (!markdownPath || !src || !relativeSource) {
       setResolvedSource(src);
       return;
@@ -149,7 +151,27 @@ function MarkdownImage({ markdownPath, src, ...props }: MarkdownImageProps) {
     };
   }, [markdownPath, relativeSource, src]);
 
-  return <img {...props} src={resolvedSource} />;
+  if (failed) {
+    const alt = props.alt?.trim();
+    return alt ? (
+      <span className="markdown-image-fallback" role="img" aria-label={alt}>
+        {alt}
+      </span>
+    ) : null;
+  }
+
+  return (
+    <img
+      {...props}
+      src={resolvedSource}
+      onError={(event) => {
+        props.onError?.(event);
+        if (!event.defaultPrevented) {
+          setFailed(true);
+        }
+      }}
+    />
+  );
 }
 
 function sourceLineAtClick(

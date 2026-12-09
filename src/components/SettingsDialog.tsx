@@ -271,7 +271,7 @@ function NumberField({
           <button
             type="button"
             aria-label={`${decreaseLabel} ${label}`}
-            title={`${decreaseLabel} ${label}`}
+            data-tooltip={`${decreaseLabel} ${label}`}
             disabled={value <= minimum}
             onClick={() => changeBy(-step)}
           >
@@ -280,7 +280,7 @@ function NumberField({
           <button
             type="button"
             aria-label={`${increaseLabel} ${label}`}
-            title={`${increaseLabel} ${label}`}
+            data-tooltip={`${increaseLabel} ${label}`}
             disabled={value >= maximum}
             onClick={() => changeBy(step)}
           >
@@ -386,7 +386,7 @@ export function SettingsDialog({
             ref={closeButtonRef}
             type="button"
             aria-label={copy.close}
-            title={copy.close}
+            data-tooltip={copy.close}
             onClick={onClose}
           >
             <X size={17} />

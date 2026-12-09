@@ -35,6 +35,7 @@ import {
 } from "./components/EditorPane";
 import type { MarkdownPreviewHandle } from "./components/MarkdownPreview";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { TooltipLayer } from "./components/TooltipLayer";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
 import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
@@ -2159,7 +2160,7 @@ function App() {
                 setMenuOpen(true);
               }
             }}
-            title={text.menuButton}
+            data-tooltip={text.menuButton}
             aria-label={text.openApplicationMenu}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
@@ -2261,7 +2262,7 @@ function App() {
                                 className="menu-item recent-file-item"
                                 type="button"
                                 role="menuitem"
-                                title={displayPath(path)}
+                                data-tooltip={displayPath(path)}
                                 onClick={() => {
                                   closeApplicationMenu();
                                   void openPaths([path]);
@@ -2501,7 +2502,7 @@ function App() {
             event.stopPropagation();
             openTabListAt(event.clientX, event.clientY + 4);
           }}
-          title={text.scrollTabsLeft}
+          data-tooltip={text.scrollTabsLeft}
           aria-label={text.scrollTabsLeft}
         >
           <ChevronLeft size={16} strokeWidth={1.8} />
@@ -2564,7 +2565,7 @@ function App() {
                   event.preventDefault();
                 }
               }}
-              title={`${displayPath(tab.path) || tab.name} (${text.dragToReorder}; ${text.middleClickToClose})`}
+              data-tooltip={`${displayPath(tab.path) || tab.name} (${text.dragToReorder}; ${text.middleClickToClose})`}
             >
               <FileText className="tab-file-icon" size={14} strokeWidth={1.7} />
               {renamingTabId === tab.id ? (
@@ -2642,7 +2643,7 @@ function App() {
             event.stopPropagation();
             openTabListAt(event.clientX, event.clientY + 4);
           }}
-          title={text.scrollTabsRight}
+          data-tooltip={text.scrollTabsRight}
           aria-label={text.scrollTabsRight}
         >
           <ChevronRight size={16} strokeWidth={1.8} />
@@ -2656,7 +2657,7 @@ function App() {
           aria-haspopup="dialog"
           aria-expanded={tabListOpen}
           aria-controls="open-tabs-list"
-          title={text.openTabsList}
+          data-tooltip={text.openTabsList}
           aria-label={text.openTabsList}
           onClick={(event) => {
             if (tabListOpen) {
@@ -2679,7 +2680,7 @@ function App() {
         <div
           className="window-drag-region"
           aria-hidden="true"
-          title={text.newFile}
+          data-tooltip={text.newFile}
           onPointerDown={(event) => {
             if (event.button !== 0) {
               return;
@@ -2739,7 +2740,7 @@ function App() {
           <button
             className="new-tab-button"
             onClick={createNewTab}
-            title={text.newFile}
+            data-tooltip={text.newFile}
             aria-label={text.newFile}
           >
             <FilePlus2 size={15} strokeWidth={1.8} />
@@ -2748,7 +2749,7 @@ function App() {
             className={`preview-button ${showPreview ? "is-active" : ""}`}
             disabled={!previewable}
             onClick={() => setPreviewVisible((visible) => !visible)}
-            title={showPreview ? text.hidePreview : text.showPreview}
+            data-tooltip={showPreview ? text.hidePreview : text.showPreview}
             aria-label={
               showPreview ? text.hideMarkdownPreview : text.showMarkdownPreview
             }
@@ -2766,7 +2767,7 @@ function App() {
             className="window-control-button"
             type="button"
             onClick={minimizeAppWindow}
-            title={text.minimize}
+            data-tooltip={text.minimize}
             aria-label={text.minimizeWindow}
           >
             <Minus size={16} strokeWidth={1.7} />
@@ -2775,7 +2776,7 @@ function App() {
             className="window-control-button"
             type="button"
             onClick={toggleAppWindowMaximized}
-            title={windowMaximized ? text.restore : text.maximize}
+            data-tooltip={windowMaximized ? text.restore : text.maximize}
             aria-label={
               windowMaximized ? text.restoreWindow : text.maximizeWindow
             }
@@ -2790,7 +2791,7 @@ function App() {
             className="window-control-button window-close-button"
             type="button"
             onClick={closeApp}
-            title={text.close}
+            data-tooltip={text.close}
             aria-label={text.closeWindow}
           >
             <X size={16} strokeWidth={1.8} />
@@ -2853,7 +2854,7 @@ function App() {
                   aria-valuemin={Math.round(MIN_SPLIT * 100)}
                   aria-valuemax={Math.round(MAX_SPLIT * 100)}
                   aria-valuenow={Math.round(splitPercent * 100)}
-                  title={text.resizeEditorPreviewHelp}
+                  data-tooltip={text.resizeEditorPreviewHelp}
                   onPointerDown={startDividerResize}
                   onPointerMove={moveDivider}
                   onPointerUp={stopDividerResize}
@@ -2913,7 +2914,7 @@ function App() {
       <footer className="status-bar">
         <div
           className="status-path"
-          title={displayPath(activeTab?.path) || undefined}
+          data-tooltip={displayPath(activeTab?.path) || undefined}
         >
           {displayPath(activeTab?.path) || (activeTab ? text.notSavedYet : "")}
         </div>
@@ -2982,7 +2983,7 @@ function App() {
                   type="button"
                   role="option"
                   aria-selected={tab.id === activeTabId}
-                  title={displayPath(tab.path) || tab.name}
+                  data-tooltip={displayPath(tab.path) || tab.name}
                   onClick={() => selectTabFromList(tab.id)}
                   onAuxClick={(event) => {
                     if (event.button === 1) {
@@ -3135,7 +3136,7 @@ function App() {
               type="button"
               ref={aboutCloseButtonRef}
               onClick={() => setAboutOpen(false)}
-              title={text.close}
+              data-tooltip={text.close}
               aria-label={text.close}
             >
               <X size={16} strokeWidth={1.8} />
@@ -3224,7 +3225,7 @@ function App() {
               <button
                 className="dialog-close-button"
                 onClick={cancelPendingClose}
-                title={text.cancelClose}
+                data-tooltip={text.cancelClose}
                 aria-label={text.cancelClose}
               >
                 <X size={15} strokeWidth={2} />
@@ -3276,7 +3277,7 @@ function App() {
               <button
                 className="dialog-close-button"
                 onClick={cancelExternalReload}
-                title={
+                data-tooltip={
                   pendingExternalReload.kind === "save"
                     ? text.cancel
                     : text.keepEditorChanges
@@ -3346,6 +3347,7 @@ function App() {
           {errorMessage}
         </div>
       ) : null}
+      <TooltipLayer />
     </div>
   );
 }

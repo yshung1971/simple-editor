@@ -180,7 +180,7 @@ export function MermaidDiagram({
           type="button"
           onClick={() => adjustZoom(-1)}
           disabled={zoom <= MIN_ZOOM || status !== "ready"}
-          title="Zoom out"
+          data-tooltip="Zoom out"
           aria-label="Zoom diagram out"
         >
           <ZoomOut size={14} strokeWidth={1.8} />
@@ -190,7 +190,7 @@ export function MermaidDiagram({
           type="button"
           onClick={() => adjustZoom(1)}
           disabled={zoom >= MAX_ZOOM || status !== "ready"}
-          title="Zoom in"
+          data-tooltip="Zoom in"
           aria-label="Zoom diagram in"
         >
           <ZoomIn size={14} strokeWidth={1.8} />
@@ -199,7 +199,7 @@ export function MermaidDiagram({
           type="button"
           onClick={() => setZoom(fitZoom)}
           disabled={status !== "ready"}
-          title="Fit diagram to width"
+          data-tooltip="Fit diagram to width"
           aria-label="Fit diagram to width"
         >
           <Scan size={14} strokeWidth={1.8} />
@@ -208,7 +208,7 @@ export function MermaidDiagram({
           type="button"
           onClick={() => setZoom(1)}
           disabled={status !== "ready"}
-          title="Reset diagram to 100%"
+          data-tooltip="Reset diagram to 100%"
           aria-label="Reset diagram zoom to 100 percent"
         >
           <RotateCcw size={14} strokeWidth={1.8} />

@@ -1558,6 +1558,22 @@ button:focus-visible,
   border-radius: 4px;
 }
 
+.markdown-image-fallback {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface-soft) 65%, transparent);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.78em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
 .markdown-preview img[src*="img.shields.io"],
 .markdown-preview
   img[src*="github.com"][src*="/actions/workflows/"][src*="/badge.svg"] {
@@ -2310,6 +2326,46 @@ button:focus-visible,
   color: var(--text-primary);
   font-size: 12.5px;
   line-height: 1.45;
+}
+
+.app-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(520px, calc(100vw - 16px));
+  padding: 6px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  white-space: normal;
+}
+
+.app-tooltip::after {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: solid var(--border-strong);
+  background: var(--surface-raised);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.app-tooltip.is-above::after {
+  right: calc(50% - 4px);
+  bottom: -4px;
+  border-width: 0 1px 1px 0;
+}
+
+.app-tooltip.is-below::after {
+  top: -4px;
+  right: calc(50% - 4px);
+  border-width: 1px 0 0 1px;
 }
 
 @media (max-width: 860px) {
