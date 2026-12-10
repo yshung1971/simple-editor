@@ -203,13 +203,14 @@ fn looks_like_utf16(bytes: &[u8], little_endian: bool) -> bool {
     if bytes.len() < 8 || bytes.len() % 2 != 0 {
         return false;
     }
-    let high_bytes = if little_endian {
-        bytes.iter().skip(1).step_by(2)
-    } else {
-        bytes.iter().step_by(2)
-    };
+    let start = if little_endian { 1 } else { 0 };
+    let mut zero_count = 0;
+    for index in (start..bytes.len()).step_by(2) {
+        if bytes[index] == 0 {
+            zero_count += 1;
+        }
+    }
     let high_byte_count = bytes.len() / 2;
-    let zero_count = high_bytes.filter(|byte| **byte == 0).count();
     zero_count * 2 >= high_byte_count
 }
 
