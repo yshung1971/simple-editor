@@ -23,6 +23,28 @@ export function samePath(left: string | null, right: string | null) {
   );
 }
 
+export type EditorLineSeparator = "\n" | "\r\n" | "\r";
+
+export function detectEditorLineSeparator(
+  content: string,
+): EditorLineSeparator {
+  const crlf = (content.match(/\r\n/g) ?? []).length;
+  const lf = (content.match(/\n/g) ?? []).length - crlf;
+  const cr = (content.match(/\r/g) ?? []).length - crlf;
+
+  if (crlf > 0 && crlf >= lf && crlf >= cr) {
+    return "\r\n";
+  }
+  if (cr > 0 && cr > lf) {
+    return "\r";
+  }
+  return "\n";
+}
+
+export function normalizeLineSeparators(content: string) {
+  return content.replace(/\r\n|\r/g, "\n");
+}
+
 export function isDirty(tab: EditorTab) {
   return tab.content !== tab.savedContent;
 }

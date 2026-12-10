@@ -3,12 +3,15 @@ import test from "node:test";
 import {
   comparablePath,
   createUntitledTab,
+  detectEditorLineSeparator,
   fileName,
   hasExternalDiskConflict,
   isDirty,
+  normalizeLineSeparators,
   samePath,
   tabFromPayload,
 } from "../src/lib/editorTabs.ts";
+import { EditorState } from "@codemirror/state";
 
 test("fileName supports Windows and POSIX paths", () => {
   assert.equal(fileName("C:\\notes\\today.md"), "today.md");
@@ -49,4 +52,45 @@ test("tabs preserve the detected text encoding", () => {
 
   assert.equal(tab.encoding, "UTF-16 LE");
   assert.equal(createUntitledTab().encoding, "UTF-8");
+});
+
+test("CRLF files round-trip without becoming dirty on open", () => {
+  const content = "[Rainmeter]\r\nSkinPath=C:\\Rainmeter\r\nLogging=0\r\n";
+  const tab = tabFromPayload({
+    path: "C:\\Users\\Allen Hung\\AppData\\Roaming\\Rainmeter\\Rainmeter.ini",
+    name: "Rainmeter.ini",
+    content,
+    encoding: "UTF-16 LE",
+  });
+  const lineSeparator = detectEditorLineSeparator(content);
+  const state = EditorState.create({
+    doc: content,
+    extensions: [EditorState.lineSeparator.of(lineSeparator)],
+  });
+
+  assert.equal(lineSeparator, "\r\n");
+  assert.equal(state.sliceDoc(), content);
+  assert.equal(isDirty({ ...tab, content: state.sliceDoc() }), false);
+
+  const edited = state
+    .update({
+      changes: { from: 0, insert: "X" },
+    })
+    .state.sliceDoc();
+  assert.equal(isDirty({ ...tab, content: edited }), true);
+});
+
+test("mixed line endings select the dominant style without a false dirty state", () => {
+  const content = "one\r\ntwo\r\nthree\nfour";
+  const lineSeparator = detectEditorLineSeparator(content);
+  const state = EditorState.create({
+    doc: content,
+    extensions: [EditorState.lineSeparator.of(lineSeparator)],
+  });
+
+  assert.equal(lineSeparator, "\r\n");
+  assert.equal(
+    normalizeLineSeparators(state.sliceDoc()),
+    normalizeLineSeparators(content),
+  );
 });

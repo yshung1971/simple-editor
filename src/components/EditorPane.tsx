@@ -27,7 +27,7 @@ import {
   openSearchPanel,
   searchKeymap,
 } from "@codemirror/search";
-import { Compartment, EditorState, type Text } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
   EditorView,
@@ -48,6 +48,10 @@ import {
   useRef,
   type ForwardedRef,
 } from "react";
+import {
+  detectEditorLineSeparator,
+  normalizeLineSeparators,
+} from "../lib/editorTabs";
 import { languageExtension } from "../lib/languages";
 import type { ThemeMode } from "../types";
 
@@ -254,7 +258,8 @@ function EditorPaneComponent(
   const languageCompartment = useRef(new Compartment());
   const formattingCompartment = useRef(new Compartment());
   const lineNumbersCompartment = useRef(new Compartment());
-  const pendingDocRef = useRef<Text | null>(null);
+  const lineSeparatorCompartment = useRef(new Compartment());
+  const pendingDocRef = useRef<string | null>(null);
   const changeFrameRef = useRef<number | null>(null);
   const callbacksRef = useRef({
     onChange,
@@ -271,12 +276,13 @@ function EditorPaneComponent(
     onScrollChange,
     onSave,
   };
+  const lineSeparator = detectEditorLineSeparator(value);
 
   useImperativeHandle(
     ref,
     () => ({
       getValue() {
-        return viewRef.current?.state.doc.toString() ?? "";
+        return viewRef.current?.state.sliceDoc() ?? "";
       },
       runCommand(command) {
         const view = viewRef.current;
@@ -318,6 +324,9 @@ function EditorPaneComponent(
       extensions: [
         lineNumbersCompartment.current.of(
           lineNumberExtensions(showLineNumbers),
+        ),
+        lineSeparatorCompartment.current.of(
+          EditorState.lineSeparator.of(lineSeparator),
         ),
         highlightSpecialChars(),
         history(),
@@ -380,14 +389,14 @@ function EditorPaneComponent(
         }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            pendingDocRef.current = update.state.doc;
+            pendingDocRef.current = update.state.sliceDoc();
             if (changeFrameRef.current === null) {
               changeFrameRef.current = requestAnimationFrame(() => {
                 changeFrameRef.current = null;
                 const pending = pendingDocRef.current;
                 pendingDocRef.current = null;
                 if (pending) {
-                  callbacksRef.current.onChange(pending.toString());
+                  callbacksRef.current.onChange(pending);
                 }
               });
             }
@@ -435,7 +444,7 @@ function EditorPaneComponent(
         const pending = pendingDocRef.current;
         pendingDocRef.current = null;
         if (pending) {
-          callbacksRef.current.onChange(pending.toString());
+          callbacksRef.current.onChange(pending);
         }
       }
       view.scrollDOM.removeEventListener("scroll", handleScroll);
@@ -463,12 +472,29 @@ function EditorPaneComponent(
     if (!view) {
       return;
     }
-    if (view.state.doc.toString() !== value) {
+    if (view.state.lineBreak !== lineSeparator) {
+      view.dispatch({
+        effects: lineSeparatorCompartment.current.reconfigure(
+          EditorState.lineSeparator.of(lineSeparator),
+        ),
+      });
+    }
+  }, [lineSeparator]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    if (
+      normalizeLineSeparators(view.state.sliceDoc()) !==
+      normalizeLineSeparators(value)
+    ) {
       view.dispatch({
         changes: {
           from: 0,
           to: view.state.doc.length,
-          insert: value,
+          insert: view.state.toText(value),
         },
       });
     }
