@@ -161,6 +161,7 @@ function App() {
     path: string;
     name: string;
     content: string;
+    encoding: string;
     kind: "reload" | "save";
   } | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
@@ -1326,6 +1327,7 @@ function App() {
                 path: disk.path,
                 name: disk.name,
                 content: disk.content,
+                encoding: disk.encoding,
                 kind: "save",
               });
               return;
@@ -1344,7 +1346,8 @@ function App() {
           parsedSettings !== null
             ? serializeUserSettings(parsedSettings)
             : tab.content;
-        await writeFile(path, content);
+        const savedEncoding = isSettingsFile ? "UTF-8" : tab.encoding;
+        await writeFile(path, content, savedEncoding);
         rememberRecentPath(path);
         dismissedExternalContentRef.current.delete(tabId);
         if (pendingExternalReloadRef.current?.tabId === tabId) {
@@ -1363,6 +1366,7 @@ function App() {
                   name: normalizedName,
                   content: isSettingsFile ? content : candidate.content,
                   savedContent: content,
+                  encoding: savedEncoding,
                 }
               : candidate,
           ),
@@ -1381,7 +1385,12 @@ function App() {
   const applyDiskPayloadToTab = useCallback(
     (
       tabId: string,
-      payload: { path: string; name: string; content: string },
+      payload: {
+        path: string;
+        name: string;
+        content: string;
+        encoding: string;
+      },
     ) => {
       dismissedExternalContentRef.current.delete(tabId);
       setPendingExternalReload((current) =>
@@ -1409,6 +1418,7 @@ function App() {
             name: payload.name,
             content: payload.content,
             savedContent: payload.content,
+            encoding: payload.encoding,
             cursor: Math.min(candidate.cursor, payload.content.length),
             line: 1,
             column: 1,
@@ -1453,7 +1463,10 @@ function App() {
         }
 
         if (!isDirty(latest)) {
-          if (payload.content !== latest.content) {
+          if (
+            payload.content !== latest.content ||
+            payload.encoding !== latest.encoding
+          ) {
             applyDiskPayloadToTab(tabId, payload);
           } else {
             dismissedExternalContentRef.current.delete(tabId);
@@ -1483,6 +1496,7 @@ function App() {
           path: payload.path,
           name: payload.name,
           content: payload.content,
+          encoding: payload.encoding,
           kind: "reload",
         });
       } catch (error) {
@@ -1934,6 +1948,7 @@ function App() {
           path: file.name,
           name: file.name,
           content,
+          encoding: "UTF-8",
         }),
       );
     }
@@ -2925,7 +2940,7 @@ function App() {
               <span>
                 {text.line} {lineColumn.line}, {text.column} {lineColumn.column}
               </span>
-              <span>UTF-8</span>
+              <span>{activeTab.encoding || "UTF-8"}</span>
               <span>{Math.round(zoomLevel * 100)}%</span>
             </>
           ) : null}

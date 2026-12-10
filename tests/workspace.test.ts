@@ -10,6 +10,7 @@ test("workspace snapshots retain unsaved content for hot exit", () => {
       name: "today.md",
       content: "unsaved editor content",
       savedContent: "saved content",
+      encoding: "UTF-8",
       cursor: 4,
       scrollTop: 20,
     },

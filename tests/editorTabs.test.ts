@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   comparablePath,
+  createUntitledTab,
   fileName,
   hasExternalDiskConflict,
   isDirty,
   samePath,
+  tabFromPayload,
 } from "../src/lib/editorTabs.ts";
 
 test("fileName supports Windows and POSIX paths", () => {
@@ -35,4 +37,16 @@ test("dirty and external conflict detection distinguish saved and editor content
   assert.equal(hasExternalDiskConflict(tab, "saved copy"), false);
   assert.equal(hasExternalDiskConflict(tab, "editor copy"), false);
   assert.equal(hasExternalDiskConflict(tab, "external copy"), true);
+});
+
+test("tabs preserve the detected text encoding", () => {
+  const tab = tabFromPayload({
+    path: "C:\\Rainmeter\\Rainmeter.ini",
+    name: "Rainmeter.ini",
+    content: "[Rainmeter]",
+    encoding: "UTF-16 LE",
+  });
+
+  assert.equal(tab.encoding, "UTF-16 LE");
+  assert.equal(createUntitledTab().encoding, "UTF-8");
 });

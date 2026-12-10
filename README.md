@@ -44,7 +44,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 
 | 類別     | 功能                                                               |
 | -------- | ------------------------------------------------------------------ |
-| 編輯     | UTF-8 文字開啟／儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排   |
+| 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排 |
 | 搜尋     | Find／Replace、Go to Line、可搜尋的分頁清單                        |
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
@@ -444,7 +444,8 @@ not a fork of Zed or VS Code.
 ### Highlights
 
 - Portable Windows x64 executable
-- Multi-tab UTF-8 text editing with hot-exit recovery
+- Multi-tab UTF-8/UTF-16/UTF-32/ANSI/Big5 editing with encoding detection,
+  original-encoding saves, and hot-exit recovery
 - GFM Markdown preview, sanitized HTML, and Mermaid diagrams
 - Split editor/preview workspace with click synchronization
 - Syntax highlighting, search, comments, line movement, and tab management

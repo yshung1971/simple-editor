@@ -42,6 +42,7 @@ function browserFilePayload(file: File, content: string): FilePayload {
     path: file.name,
     name: fileName(file.name),
     content,
+    encoding: "UTF-8",
   };
 }
 
@@ -116,6 +117,7 @@ export async function readFile(path: string): Promise<FilePayload> {
       path,
       name: fileName(path),
       content: "",
+      encoding: "UTF-8",
     };
   }
   return invoke<FilePayload>("read_text_file", { path });
@@ -146,7 +148,11 @@ export async function chooseSavePath(
   });
 }
 
-export async function writeFile(path: string, content: string) {
+export async function writeFile(
+  path: string,
+  content: string,
+  encoding = "UTF-8",
+) {
   if (!isTauriRuntime) {
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -158,7 +164,7 @@ export async function writeFile(path: string, content: string) {
     return;
   }
 
-  await invoke("write_text_file", { path, content });
+  await invoke("write_text_file", { path, content, encoding });
 }
 
 export async function loadStartupFiles(): Promise<string[]> {
@@ -281,6 +287,7 @@ export async function prepareSettingsFile(
       path: "settings.json",
       name: "settings.json",
       content: defaultContent,
+      encoding: "UTF-8",
     };
   }
   return invoke<FilePayload>("prepare_settings_file", {
@@ -372,7 +379,7 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
     const tabs: EditorTab[] = [];
     for (const tab of restored.tabs) {
       if (!tab.contentDeferred || !tab.path) {
-        tabs.push(tab);
+        tabs.push({ ...tab, encoding: tab.encoding || "UTF-8" });
         continue;
       }
       try {
@@ -381,6 +388,7 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
           ...tab,
           content: payload.content,
           savedContent: payload.content,
+          encoding: payload.encoding,
           contentDeferred: false,
         });
       } catch {

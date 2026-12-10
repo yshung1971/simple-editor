@@ -1,4 +1,6 @@
 use base64::Engine as _;
+use chardetng::EncodingDetector;
+use encoding_rs::{Encoding, UTF_16BE, UTF_16LE, UTF_8};
 use serde::Serialize;
 use std::fs;
 use std::io::Write;
@@ -17,16 +19,265 @@ struct TextFilePayload {
     path: String,
     name: String,
     content: String,
+    encoding: String,
 }
 
 #[derive(Default)]
 struct PendingInstanceFiles(Mutex<Vec<String>>);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum TextEncoding {
+    Utf8,
+    Utf8Bom,
+    Utf16Le,
+    Utf16Be,
+    Utf32Le,
+    Utf32Be,
+    Legacy(String),
+}
+
+impl TextEncoding {
+    fn label(&self) -> &str {
+        match self {
+            Self::Utf8 => "UTF-8",
+            Self::Utf8Bom => "UTF-8 with BOM",
+            Self::Utf16Le => "UTF-16 LE",
+            Self::Utf16Be => "UTF-16 BE",
+            Self::Utf32Le => "UTF-32 LE",
+            Self::Utf32Be => "UTF-32 BE",
+            Self::Legacy(label) => label,
+        }
+    }
+
+    fn from_label(label: &str) -> Result<Self, String> {
+        let normalized = label.trim().to_ascii_lowercase();
+        match normalized.replace('_', "-").as_str() {
+            "" | "utf-8" | "utf8" => return Ok(Self::Utf8),
+            "utf-8 with bom" | "utf-8-bom" | "utf8-bom" => {
+                return Ok(Self::Utf8Bom);
+            }
+            "utf-16 le" | "utf-16-le" | "utf-16le" => return Ok(Self::Utf16Le),
+            "utf-16 be" | "utf-16-be" | "utf-16be" => return Ok(Self::Utf16Be),
+            "utf-32 le" | "utf-32-le" | "utf-32le" => return Ok(Self::Utf32Le),
+            "utf-32 be" | "utf-32-be" | "utf-32be" => return Ok(Self::Utf32Be),
+            "ansi" | "cp1252" | "windows1252" => {
+                return Ok(Self::Legacy("windows-1252".to_string()));
+            }
+            _ => {}
+        }
+
+        Encoding::for_label(label.as_bytes())
+            .map(Self::from_encoding)
+            .ok_or_else(|| format!("Unsupported text encoding: {label}"))
+    }
+
+    fn from_encoding(encoding: &'static Encoding) -> Self {
+        if encoding == UTF_8 {
+            Self::Utf8
+        } else if encoding == UTF_16LE {
+            Self::Utf16Le
+        } else if encoding == UTF_16BE {
+            Self::Utf16Be
+        } else {
+            Self::Legacy(encoding.name().to_string())
+        }
+    }
+
+    fn encode(&self, content: &str) -> Result<Vec<u8>, String> {
+        match self {
+            Self::Utf8 => Ok(content.as_bytes().to_vec()),
+            Self::Utf8Bom => {
+                let mut bytes = vec![0xEF, 0xBB, 0xBF];
+                bytes.extend_from_slice(content.as_bytes());
+                Ok(bytes)
+            }
+            Self::Utf16Le => Ok(encode_utf16(content, true)),
+            Self::Utf16Be => Ok(encode_utf16(content, false)),
+            Self::Utf32Le => encode_utf32(content, true),
+            Self::Utf32Be => encode_utf32(content, false),
+            Self::Legacy(label) => {
+                let encoding = Encoding::for_label(label.as_bytes())
+                    .ok_or_else(|| format!("Unsupported text encoding: {label}"))?;
+                let (bytes, _, had_errors) = encoding.encode(content);
+                if had_errors {
+                    return Err(format!(
+                        "The edited text contains characters that cannot be represented as {label}"
+                    ));
+                }
+                Ok(bytes.into_owned())
+            }
+        }
+    }
+}
+
 fn command_error(context: &str, error: impl std::fmt::Display) -> String {
     format!("{context}: {error}")
 }
 
-fn atomic_write_text(path: &Path, content: &str) -> Result<(), String> {
+fn encode_utf16(content: &str, little_endian: bool) -> Vec<u8> {
+    let mut bytes = if little_endian {
+        vec![0xFF, 0xFE]
+    } else {
+        vec![0xFE, 0xFF]
+    };
+    for unit in content.encode_utf16() {
+        let encoded = if little_endian {
+            unit.to_le_bytes()
+        } else {
+            unit.to_be_bytes()
+        };
+        bytes.extend_from_slice(&encoded);
+    }
+    bytes
+}
+
+fn encode_utf32(content: &str, little_endian: bool) -> Result<Vec<u8>, String> {
+    let mut bytes = if little_endian {
+        vec![0xFF, 0xFE, 0x00, 0x00]
+    } else {
+        vec![0x00, 0x00, 0xFE, 0xFF]
+    };
+    for character in content.chars() {
+        let codepoint = u32::from(character);
+        let encoded = if little_endian {
+            codepoint.to_le_bytes()
+        } else {
+            codepoint.to_be_bytes()
+        };
+        bytes.extend_from_slice(&encoded);
+    }
+    Ok(bytes)
+}
+
+fn decode_utf16(bytes: &[u8], little_endian: bool) -> Result<String, String> {
+    if bytes.len() % 2 != 0 {
+        return Err("The UTF-16 file contains an incomplete code unit".to_string());
+    }
+    let units = bytes
+        .chunks_exact(2)
+        .map(|chunk| {
+            if little_endian {
+                u16::from_le_bytes([chunk[0], chunk[1]])
+            } else {
+                u16::from_be_bytes([chunk[0], chunk[1]])
+            }
+        })
+        .collect::<Vec<_>>();
+    String::from_utf16(&units).map_err(|error| format!("Invalid UTF-16 text: {error}"))
+}
+
+fn decode_utf32(bytes: &[u8], little_endian: bool) -> Result<String, String> {
+    if bytes.len() % 4 != 0 {
+        return Err("The UTF-32 file contains an incomplete code point".to_string());
+    }
+    let mut content = String::with_capacity(bytes.len() / 2);
+    for chunk in bytes.chunks_exact(4) {
+        let codepoint = if little_endian {
+            u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+        } else {
+            u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+        };
+        let character = char::from_u32(codepoint)
+            .ok_or_else(|| format!("Invalid UTF-32 code point: U+{codepoint:04X}"))?;
+        content.push(character);
+    }
+    Ok(content)
+}
+
+fn zero_byte_ratio(bytes: &[u8], residue: usize) -> f32 {
+    let mut total = 0;
+    let mut zeroes = 0;
+    for byte in bytes.iter().skip(residue).step_by(4) {
+        total += 1;
+        if *byte == 0 {
+            zeroes += 1;
+        }
+    }
+    if total == 0 {
+        return 0.0;
+    }
+    zeroes as f32 / total as f32
+}
+
+fn looks_like_utf16(bytes: &[u8], little_endian: bool) -> bool {
+    if bytes.len() < 8 || bytes.len() % 2 != 0 {
+        return false;
+    }
+    let high_bytes = if little_endian {
+        bytes.iter().skip(1).step_by(2)
+    } else {
+        bytes.iter().step_by(2)
+    };
+    let high_byte_count = bytes.len() / 2;
+    let zero_count = high_bytes.filter(|byte| **byte == 0).count();
+    zero_count * 2 >= high_byte_count
+}
+
+fn looks_like_utf32(bytes: &[u8], little_endian: bool) -> bool {
+    if bytes.len() < 16 || bytes.len() % 4 != 0 {
+        return false;
+    }
+    if little_endian {
+        zero_byte_ratio(bytes, 1) > 0.8
+            && zero_byte_ratio(bytes, 2) > 0.8
+            && zero_byte_ratio(bytes, 3) > 0.8
+    } else {
+        zero_byte_ratio(bytes, 0) > 0.8
+            && zero_byte_ratio(bytes, 1) > 0.8
+            && zero_byte_ratio(bytes, 2) > 0.8
+    }
+}
+
+fn decode_text_bytes(bytes: &[u8]) -> Result<(String, TextEncoding), String> {
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return String::from_utf8(bytes[3..].to_vec())
+            .map(|content| (content, TextEncoding::Utf8Bom))
+            .map_err(|error| format!("Invalid UTF-8 text: {error}"));
+    }
+    if bytes.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) {
+        return decode_utf32(&bytes[4..], true).map(|text| (text, TextEncoding::Utf32Le));
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return decode_utf32(&bytes[4..], false).map(|text| (text, TextEncoding::Utf32Be));
+    }
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        return decode_utf16(&bytes[2..], true).map(|text| (text, TextEncoding::Utf16Le));
+    }
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        return decode_utf16(&bytes[2..], false).map(|text| (text, TextEncoding::Utf16Be));
+    }
+    if looks_like_utf32(bytes, true) {
+        return decode_utf32(bytes, true).map(|text| (text, TextEncoding::Utf32Le));
+    }
+    if looks_like_utf32(bytes, false) {
+        return decode_utf32(bytes, false).map(|text| (text, TextEncoding::Utf32Be));
+    }
+    if looks_like_utf16(bytes, true) {
+        return decode_utf16(bytes, true).map(|text| (text, TextEncoding::Utf16Le));
+    }
+    if looks_like_utf16(bytes, false) {
+        return decode_utf16(bytes, false).map(|text| (text, TextEncoding::Utf16Be));
+    }
+    if let Ok(content) = std::str::from_utf8(bytes) {
+        return Ok((content.to_string(), TextEncoding::Utf8));
+    }
+
+    let mut detector = EncodingDetector::new();
+    detector.feed(bytes, true);
+    let encoding = detector.guess(None, true);
+    let (content, had_errors) = encoding.decode_without_bom_handling(bytes);
+    if !had_errors {
+        return Ok((content.into_owned(), TextEncoding::from_encoding(encoding)));
+    }
+
+    let (content, _) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes);
+    Ok((
+        content.into_owned(),
+        TextEncoding::Legacy("windows-1252".to_string()),
+    ))
+}
+
+fn atomic_write_bytes(path: &Path, content: &[u8]) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("Could not resolve parent folder for {}", path.display()))?;
@@ -44,7 +295,7 @@ fn atomic_write_text(path: &Path, content: &str) -> Result<(), String> {
                 command_error("Could not preserve file permissions", error)
             })?;
     }
-    temp.write_all(content.as_bytes())
+    temp.write_all(content)
         .map_err(|error| command_error("Could not write temporary file", error))?;
     temp.as_file()
         .sync_all()
@@ -52,6 +303,10 @@ fn atomic_write_text(path: &Path, content: &str) -> Result<(), String> {
     temp.persist(path)
         .map_err(|error| command_error("Could not replace text file", error.error))?;
     Ok(())
+}
+
+fn atomic_write_text(path: &Path, content: &str) -> Result<(), String> {
+    atomic_write_bytes(path, content.as_bytes())
 }
 
 fn single_instance_enabled() -> bool {
@@ -155,8 +410,10 @@ fn read_text_file(path: String) -> Result<TextFilePayload, String> {
         ));
     }
 
-    let content = fs::read_to_string(&canonical)
-        .map_err(|error| command_error("Could not read file as UTF-8 text", error))?;
+    let bytes = fs::read(&canonical)
+        .map_err(|error| command_error("Could not read text file", error))?;
+    let (content, encoding) = decode_text_bytes(&bytes)
+        .map_err(|error| command_error("Could not decode text file", error))?;
     let name = canonical
         .file_name()
         .and_then(|value| value.to_str())
@@ -167,14 +424,17 @@ fn read_text_file(path: String) -> Result<TextFilePayload, String> {
         path: canonical.to_string_lossy().into_owned(),
         name,
         content,
+        encoding: encoding.label().to_string(),
     })
 }
 
 #[tauri::command]
-fn write_text_file(path: String, content: String) -> Result<(), String> {
+fn write_text_file(path: String, content: String, encoding: String) -> Result<(), String> {
     let target = Path::new(&path);
-    atomic_write_text(target, &content)
-        .map_err(|error| command_error("Could not write UTF-8 text file", error))
+    let encoding = TextEncoding::from_label(&encoding)?;
+    let bytes = encoding.encode(&content)?;
+    atomic_write_bytes(target, &bytes)
+        .map_err(|error| command_error("Could not write text file", error))
 }
 
 fn markdown_image_mime(path: &Path) -> Option<&'static str> {
@@ -304,6 +564,7 @@ fn prepare_settings_file(app: AppHandle, content: String) -> Result<TextFilePayl
         path: path.to_string_lossy().into_owned(),
         name,
         content,
+        encoding: TextEncoding::Utf8.label().to_string(),
     })
 }
 
@@ -408,6 +669,48 @@ mod tests {
                 .unwrap()
                 .all(|entry| entry.unwrap().path() == path)
         );
+    }
+
+    #[test]
+    fn unicode_encodings_round_trip_with_their_bom() {
+        let cases = [
+            (TextEncoding::Utf8Bom, "Simple Editor"),
+            (TextEncoding::Utf16Le, "Rainmeter 設定"),
+            (TextEncoding::Utf16Be, "Simple Editor"),
+            (TextEncoding::Utf32Le, "編輯器 😀"),
+            (TextEncoding::Utf32Be, "Simple Editor"),
+        ];
+
+        for (expected_encoding, content) in cases {
+            let bytes = expected_encoding.encode(content).expect("encode text");
+            let (decoded, encoding) = decode_text_bytes(&bytes).expect("decode text");
+            assert_eq!(decoded, content);
+            assert_eq!(encoding, expected_encoding);
+        }
+    }
+
+    #[test]
+    fn legacy_encodings_can_be_written_and_detected() {
+        let cases = [
+            ("windows-1252", "Cafe and resume: résumé"),
+            ("Big5", "繁體中文設定檔：測試內容，Rainmeter 面板。"),
+        ];
+
+        for (encoding_label, content) in cases {
+            let directory = tempfile::tempdir().expect("temporary directory");
+            let path = directory.path().join("legacy.txt");
+            write_text_file(
+                path.to_string_lossy().into_owned(),
+                content.to_string(),
+                encoding_label.to_string(),
+            )
+            .expect("write legacy text");
+
+            let (decoded, encoding) =
+                decode_text_bytes(&fs::read(&path).expect("read legacy text")).expect("decode");
+            assert_eq!(decoded, content);
+            assert_eq!(encoding.label().to_ascii_lowercase(), encoding_label.to_ascii_lowercase());
+        }
     }
 
     #[test]

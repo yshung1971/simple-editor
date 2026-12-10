@@ -15,7 +15,7 @@ Build a focused, portable Windows editor for plain text and Markdown with:
 
 - A native, responsive main UI
 - Low idle memory usage
-- UTF-8 file opening and saving
+- UTF-8, UTF-16, UTF-32, ANSI, and Big5 file opening with original-encoding saving
 - Multiple tabs and unsaved-content recovery
 - Syntax highlighting for common text and programming formats
 - GFM Markdown preview
@@ -152,8 +152,8 @@ Do not add:
 - Command-line file opening
 - Duplicate absolute-path opens focus the existing tab
 - Maximum text-file size: 32 MB
-- Files must be readable as UTF-8
-- Saving writes UTF-8 text
+- Encoding is selected from a Unicode BOM, valid UTF-8, or content detection
+- Saving writes with the encoding detected when the file was opened
 - Save As chooses filters based on the suggested file name
 - Saving creates the destination parent directory when needed
 - Existing files are overwritten by Save
@@ -242,7 +242,7 @@ Path actions are disabled for unsaved untitled tabs.
 ### 5.6 Editor
 
 - CodeMirror 6 behavior currently; replace with a native editing surface
-- UTF-8 content
+- UTF-8, UTF-16, UTF-32, ANSI, and Big5 content
 - Line numbers
 - Active-line highlighting
 - Active-line gutter highlighting
@@ -265,7 +265,7 @@ Path actions are disabled for unsaved untitled tabs.
 - Go to source line from Markdown preview
 - Cursor position and scroll position are preserved per tab
 - New tabs receive focus
-- Status bar reports line, column, language, UTF-8, and zoom
+- Status bar reports line, column, language, detected encoding, and zoom
 
 Native replacement must preserve at minimum:
 
@@ -777,8 +777,8 @@ Measure idle memory and preview memory before adding Mermaid.
 
 ### Files
 
-- Open UTF-8 text with LF, CRLF, and mixed line endings
-- Reject or report invalid UTF-8 clearly
+- Open UTF-8, UTF-16, UTF-32, ANSI, and Big5 text with LF, CRLF, and mixed line endings
+- Report undecodable text clearly
 - Open a file at the 32 MB limit
 - Save an existing file
 - Save As with `.txt`, `.md`, and an extensionless name

@@ -8,6 +8,7 @@ export type EditorTab = {
   name: string;
   content: string;
   savedContent: string;
+  encoding: string;
   cursor: number;
   line?: number;
   column?: number;
@@ -74,4 +75,5 @@ export type FilePayload = {
   path: string;
   name: string;
   content: string;
+  encoding: string;
 };
