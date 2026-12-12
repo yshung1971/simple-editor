@@ -47,6 +47,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排 |
 | 搜尋     | Find／Replace、Go to Line、可搜尋的分頁清單                        |
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
+| 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊 |
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                       |
 | 預覽     | 可調整 Editor／Preview 比例、點擊原文與預覽同步                    |
@@ -54,6 +55,27 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
 | 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
 | 外部變更 | 偵測磁碟上的檔案變更，使用 `F5` 或右鍵選單重新載入                 |
+
+### 支援的檔案格式
+
+| 語言／格式 | 副檔名 |
+| --- | --- |
+| Markdown | `.md`、`.markdown` |
+| JavaScript／JSX | `.js`、`.jsx` |
+| TypeScript／TSX | `.ts`、`.tsx` |
+| JSON | `.json` |
+| INI／Rainmeter | `.ini`、`.inc`；支援 `[Section]` 摺疊 |
+| HTML／XML | `.html`、`.htm`、`.xml` |
+| CSS | `.css` |
+| Python | `.py` |
+| Rust | `.rs` |
+| C／C header | `.c`、`.h` |
+| C++／C++ header | `.cpp`、`.cxx`、`.cc`、`.hpp` |
+| YAML | `.yaml`、`.yml` |
+| SQL | `.sql` |
+| Shell／Bash／Zsh | `.sh`、`.bash`、`.zsh` |
+| PowerShell | `.ps1` |
+| Plain Text | `.txt`、`.log`；其他文字檔以純文字開啟 |
 
 ### 下載現成版本
 
@@ -448,9 +470,33 @@ not a fork of Zed or VS Code.
   original-encoding saves, and hot-exit recovery
 - GFM Markdown preview, sanitized HTML, and Mermaid diagrams
 - Split editor/preview workspace with click synchronization
-- Syntax highlighting, search, comments, line movement, and tab management
+- Syntax highlighting for JavaScript/TypeScript, JSON, HTML/XML, CSS, Python,
+  Rust, C/C++, YAML, SQL, Shell, PowerShell, and INI/Rainmeter, including
+  foldable `[Section]` blocks
+- Search, comments, line movement, and tab management
 - Light/dark themes, configurable line numbers, word wrap, and UI zoom
 - Native open-file, drag-and-drop, Open With, and command-line integration
+
+### Supported Formats
+
+| Language / format | Extensions |
+| --- | --- |
+| Markdown | `.md`, `.markdown` |
+| JavaScript / JSX | `.js`, `.jsx` |
+| TypeScript / TSX | `.ts`, `.tsx` |
+| JSON | `.json` |
+| INI / Rainmeter | `.ini`, `.inc`; foldable `[Section]` blocks |
+| HTML / XML | `.html`, `.htm`, `.xml` |
+| CSS | `.css` |
+| Python | `.py` |
+| Rust | `.rs` |
+| C / C header | `.c`, `.h` |
+| C++ / C++ header | `.cpp`, `.cxx`, `.cc`, `.hpp` |
+| YAML | `.yaml`, `.yml` |
+| SQL | `.sql` |
+| Shell / Bash / Zsh | `.sh`, `.bash`, `.zsh` |
+| PowerShell | `.ps1` |
+| Plain Text | `.txt`, `.log`; other text files open as plain text |
 
 ### Download
 
