@@ -8,10 +8,53 @@ import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sql } from "@codemirror/lang-sql";
 import { yaml } from "@codemirror/lang-yaml";
-import { StreamLanguage } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
+import { StreamLanguage, foldService } from "@codemirror/language";
+import { EditorState, type Extension } from "@codemirror/state";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { powerShell } from "@codemirror/legacy-modes/mode/powershell";
+import { properties } from "@codemirror/legacy-modes/mode/properties";
+
+const iniSectionHeader = /^\s*\[[^\]\r\n]+\]\s*(?:[;#].*)?$/;
+
+export function iniSectionFoldRange(
+  state: EditorState,
+  lineStart: number,
+  lineEnd: number,
+) {
+  const header = state.doc.lineAt(lineStart);
+  if (header.from !== lineStart || !iniSectionHeader.test(header.text)) {
+    return null;
+  }
+
+  for (
+    let lineNumber = header.number + 1;
+    lineNumber <= state.doc.lines;
+    lineNumber += 1
+  ) {
+    const line = state.doc.line(lineNumber);
+    if (iniSectionHeader.test(line.text)) {
+      const to = line.from - 1;
+      return to > lineEnd ? { from: lineEnd, to } : null;
+    }
+  }
+
+  return state.doc.length > lineEnd
+    ? { from: lineEnd, to: state.doc.length }
+    : null;
+}
+
+const iniSectionFolding = foldService.of(iniSectionFoldRange);
+const iniLanguageData = EditorState.languageData.of(() => [
+  { commentTokens: { line: ";" } },
+]);
+
+function ini() {
+  return [
+    StreamLanguage.define(properties),
+    iniSectionFolding,
+    iniLanguageData,
+  ];
+}
 
 export function languageExtension(name: string): Extension {
   const extension = name.toLowerCase().split(".").pop() ?? "";
@@ -28,6 +71,9 @@ export function languageExtension(name: string): Extension {
       return javascript({ jsx: extension === "tsx", typescript: true });
     case "json":
       return json();
+    case "ini":
+    case "inc":
+      return ini();
     case "html":
     case "htm":
     case "xml":
@@ -75,6 +121,8 @@ export function languageLabel(name: string) {
     ts: "TypeScript",
     tsx: "TypeScript JSX",
     json: "JSON",
+    ini: "INI / Rainmeter",
+    inc: "INI / Rainmeter",
     html: "HTML",
     htm: "HTML",
     xml: "XML",

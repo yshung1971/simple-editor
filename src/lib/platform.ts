@@ -51,7 +51,7 @@ function pickBrowserFile(): Promise<FilePayload | null> {
     const input = document.createElement("input");
     input.type = "file";
     input.accept =
-      ".txt,.md,.markdown,.log,.json,.js,.jsx,.ts,.tsx,.css,.html,.py,.rs,.cpp,.c,.h,.hpp,.yaml,.yml,.sql,.sh,.bash,.ps1";
+      ".txt,.md,.markdown,.log,.json,.js,.jsx,.ts,.tsx,.css,.html,.py,.rs,.cpp,.c,.h,.hpp,.yaml,.yml,.sql,.sh,.bash,.ps1,.ini,.inc";
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) {
@@ -95,6 +95,8 @@ export async function chooseTextFile(): Promise<FilePayload | null> {
           "hpp",
           "yaml",
           "yml",
+          "ini",
+          "inc",
           "sql",
           "sh",
           "bash",

@@ -298,9 +298,11 @@ Required language mappings:
 | `sql` | SQL |
 | `sh`, `bash`, `zsh` | Shell |
 | `ps1` | PowerShell |
+| `ini`, `inc` | INI / Rainmeter |
 | other | Plain Text |
 
 The status bar uses the same mapping for its language label.
+INI sections fold from a `[Section]` header to the line before the next section.
 
 ### 5.8 Markdown Preview
 
