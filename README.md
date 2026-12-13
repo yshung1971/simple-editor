@@ -45,7 +45,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 類別     | 功能                                                               |
 | -------- | ------------------------------------------------------------------ |
 | 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排 |
-| 搜尋     | Find／Replace、Go to Line、可搜尋的分頁清單                        |
+| 搜尋     | 底部單列 Find／Replace、大小寫／全字／Regex、匹配數量與上下導覽、Go to Line、可搜尋的分頁清單 |
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
 | 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊 |
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
@@ -473,7 +473,9 @@ not a fork of Zed or VS Code.
 - Syntax highlighting for JavaScript/TypeScript, JSON, HTML/XML, CSS, Python,
   Rust, C/C++, YAML, SQL, Shell, PowerShell, and INI/Rainmeter, including
   foldable `[Section]` blocks
-- Search, comments, line movement, and tab management
+- Responsive bottom Find/Replace panel with match case, whole word, regular
+  expressions, match count, and previous/next navigation
+- Searchable tabs, comments, line movement, and tab management
 - Light/dark themes, configurable line numbers, word wrap, and UI zoom
 - Native open-file, drag-and-drop, Open With, and command-line integration
 

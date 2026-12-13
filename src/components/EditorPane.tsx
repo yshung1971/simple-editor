@@ -25,6 +25,7 @@ import {
   gotoLine,
   highlightSelectionMatches,
   openSearchPanel,
+  search,
   searchKeymap,
 } from "@codemirror/search";
 import { Compartment, EditorState } from "@codemirror/state";
@@ -54,6 +55,7 @@ import {
 } from "../lib/editorTabs";
 import { languageExtension } from "../lib/languages";
 import type { ThemeMode } from "../types";
+import { createEditorSearchPanel } from "./EditorSearchPanel";
 
 export type EditorPaneHandle = {
   getValue: () => string;
@@ -340,6 +342,7 @@ function EditorPaneComponent(
         crosshairCursor(),
         highlightActiveLine(),
         highlightSelectionMatches(),
+        search({ top: false, createPanel: createEditorSearchPanel }),
         keymap.of([
           {
             key: "Mod-s",
@@ -545,7 +548,7 @@ function closeSearchKeys() {
     {
       key: "Escape",
       run: (view: EditorView) => {
-        const searchPanel = view.dom.querySelector(".cm-search");
+        const searchPanel = view.dom.querySelector(".simple-find-panel");
         if (!searchPanel) {
           return false;
         }
