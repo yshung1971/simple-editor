@@ -205,6 +205,7 @@ function App() {
   const menuRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
+  const tabListItemsRef = useRef<HTMLDivElement>(null);
   const tabListInputRef = useRef<HTMLInputElement>(null);
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -730,6 +731,35 @@ function App() {
     const frame = requestAnimationFrame(() => {
       tabListInputRef.current?.focus();
     });
+    const tabList = tabListRef.current;
+    const tabListItems = tabListItemsRef.current;
+    const scrollTabList = (event: WheelEvent) => {
+      if (!tabListItems) {
+        return;
+      }
+      const maxScrollTop =
+        tabListItems.scrollHeight - tabListItems.clientHeight;
+      if (maxScrollTop <= 0) {
+        return;
+      }
+      const scrollUnit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? tabListItems.clientHeight
+            : 1;
+      const nextScrollTop = clamp(
+        tabListItems.scrollTop + event.deltaY * scrollUnit,
+        0,
+        maxScrollTop,
+      );
+      if (nextScrollTop === tabListItems.scrollTop) {
+        return;
+      }
+      event.preventDefault();
+      tabListItems.scrollTop = nextScrollTop;
+    };
+    tabList?.addEventListener("wheel", scrollTabList, { passive: false });
     const closeOnPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) {
         return;
@@ -764,6 +794,7 @@ function App() {
 
     return () => {
       cancelAnimationFrame(frame);
+      tabList?.removeEventListener("wheel", scrollTabList);
       document.removeEventListener("pointerdown", closeOnPointerDown);
       window.removeEventListener("keydown", closeOnEscape, true);
       window.removeEventListener("blur", closeList);
@@ -2785,7 +2816,7 @@ function App() {
             data-tooltip={text.minimize}
             aria-label={text.minimizeWindow}
           >
-            <Minus size={16} strokeWidth={1.7} />
+            <Minus size={14} strokeWidth={1.7} />
           </button>
           <button
             className="window-control-button"
@@ -2797,9 +2828,9 @@ function App() {
             }
           >
             {windowMaximized ? (
-              <RestoreIcon size={13} strokeWidth={1.7} />
+              <RestoreIcon size={12} strokeWidth={1.7} />
             ) : (
-              <Square size={13} strokeWidth={1.7} />
+              <Square size={12} strokeWidth={1.7} />
             )}
           </button>
           <button
@@ -2809,7 +2840,7 @@ function App() {
             data-tooltip={text.close}
             aria-label={text.closeWindow}
           >
-            <X size={16} strokeWidth={1.8} />
+            <X size={14} strokeWidth={1.8} />
           </button>
         </div>
       </header>
@@ -2984,6 +3015,7 @@ function App() {
           </div>
           <div
             className="tab-list-items"
+            ref={tabListItemsRef}
             role="listbox"
             aria-label={text.openFiles}
           >

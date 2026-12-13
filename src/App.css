@@ -789,10 +789,12 @@ button:focus-visible,
 }
 
 .tab-list-items {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .tab-list-item {
@@ -887,7 +889,7 @@ button:focus-visible,
 
 .window-controls {
   display: flex;
-  height: 36px;
+  height: 32px;
   flex: 0 0 auto;
   align-items: stretch;
   margin-left: 1px;
@@ -895,9 +897,9 @@ button:focus-visible,
 
 .window-control-button {
   display: grid;
-  width: 46px;
-  min-width: 46px;
-  height: 35px;
+  width: 38px;
+  min-width: 38px;
+  height: 31px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -2629,8 +2631,8 @@ button:focus-visible,
   }
 
   .window-control-button {
-    width: 34px;
-    min-width: 34px;
+    width: 30px;
+    min-width: 30px;
   }
 
   .status-path {
