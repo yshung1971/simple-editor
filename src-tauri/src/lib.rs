@@ -362,6 +362,22 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(windows)]
+fn disable_browser_accelerator_keys(
+    webview: &tauri::webview::PlatformWebview,
+) -> windows_core::Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    unsafe {
+        let core_webview = webview.controller().CoreWebView2()?;
+        let settings = core_webview.Settings()?;
+        settings
+            .cast::<ICoreWebView2Settings3>()?
+            .SetAreBrowserAcceleratorKeysEnabled(false)
+    }
+}
+
 fn queue_instance_files(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
         return;
@@ -634,6 +650,17 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|webview| {
+                    if let Err(error) = disable_browser_accelerator_keys(&webview) {
+                        eprintln!("Could not disable WebView2 browser accelerators: {error}");
+                    }
+                })?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,

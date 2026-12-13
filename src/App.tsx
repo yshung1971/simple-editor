@@ -1902,6 +1902,20 @@ function App() {
         return;
       }
 
+      const editorTextFocused =
+        event.target instanceof Element &&
+        Boolean(event.target.closest(".cm-content"));
+      if (
+        !editorTextFocused &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.key.toLowerCase() === "f" || event.key.toLowerCase() === "g")
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
       const zoomIn =
         event.key === "+" || event.key === "=" || event.code === "NumpadAdd";
       const zoomOut =
