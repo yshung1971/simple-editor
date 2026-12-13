@@ -22,11 +22,13 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import {
+  getSearchQuery,
   gotoLine,
   highlightSelectionMatches,
   openSearchPanel,
   search,
   searchKeymap,
+  searchPanelOpen,
 } from "@codemirror/search";
 import { Compartment, EditorState } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -41,6 +43,8 @@ import {
   keymap,
   lineNumbers,
   rectangularSelection,
+  ViewPlugin,
+  type ViewUpdate,
 } from "@codemirror/view";
 import {
   forwardRef,
@@ -54,6 +58,7 @@ import {
   normalizeLineSeparators,
 } from "../lib/editorTabs";
 import { languageExtension } from "../lib/languages";
+import { searchMatchLines } from "../lib/search";
 import type { ThemeMode } from "../types";
 import { createEditorSearchPanel } from "./EditorSearchPanel";
 
@@ -101,6 +106,113 @@ function themeExtensions(themeMode: ThemeMode) {
 function lineNumberExtensions(showLineNumbers: boolean) {
   return showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [];
 }
+
+const SEARCH_OVERVIEW_WIDTH = 10;
+
+const searchOverviewPlugin = ViewPlugin.fromClass(
+  class {
+    canvas: HTMLCanvasElement;
+    context: CanvasRenderingContext2D | null;
+    resizeObserver: ResizeObserver;
+    view: EditorView;
+
+    constructor(view: EditorView) {
+      this.view = view;
+      this.canvas = document.createElement("canvas");
+      this.canvas.className = "cm-search-overview";
+      this.canvas.setAttribute("aria-hidden", "true");
+      this.context = this.canvas.getContext("2d");
+      view.dom.appendChild(this.canvas);
+      this.resizeObserver = new ResizeObserver(() => this.draw(view));
+      this.resizeObserver.observe(view.scrollDOM);
+      this.draw(view);
+    }
+
+    update(update: ViewUpdate) {
+      if (
+        update.docChanged ||
+        update.selectionSet ||
+        update.transactions.length > 0
+      ) {
+        this.draw(update.view);
+      }
+    }
+
+    destroy() {
+      this.resizeObserver.disconnect();
+      this.canvas.remove();
+    }
+
+    draw(view: EditorView) {
+      const scrollerRect = view.scrollDOM.getBoundingClientRect();
+      const editorRect = view.dom.getBoundingClientRect();
+      const cssHeight = Math.max(1, scrollerRect.height);
+      const pixelRatio = window.devicePixelRatio || 1;
+
+      this.canvas.style.top = `${scrollerRect.top - editorRect.top}px`;
+      this.canvas.style.width = `${SEARCH_OVERVIEW_WIDTH}px`;
+      this.canvas.style.height = `${cssHeight}px`;
+      this.canvas.width = Math.max(
+        1,
+        Math.round(SEARCH_OVERVIEW_WIDTH * pixelRatio),
+      );
+      this.canvas.height = Math.max(1, Math.round(cssHeight * pixelRatio));
+
+      const context = this.context;
+      if (!context) {
+        return;
+      }
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      context.clearRect(0, 0, SEARCH_OVERVIEW_WIDTH, cssHeight);
+
+      if (
+        !searchPanelOpen(view.state) ||
+        !getSearchQuery(view.state).valid ||
+        view.scrollDOM.scrollHeight <= view.scrollDOM.clientHeight
+      ) {
+        return;
+      }
+
+      const { activeLine, lines } = searchMatchLines(view.state);
+      if (!lines.length) {
+        return;
+      }
+
+      const styles = getComputedStyle(this.canvas);
+      const markerColor =
+        styles.getPropertyValue("--search-overview").trim() || "#5ed7ff";
+      const activeMarkerColor =
+        styles.getPropertyValue("--search-overview-active").trim() ||
+        markerColor;
+      const totalLines = view.state.doc.lines;
+      const markerRange = Math.max(1, cssHeight - 4);
+      const drawMarker = (
+        lineNumber: number,
+        color: string,
+        height: number,
+        x: number,
+        width: number,
+      ) => {
+        const ratio = totalLines <= 1 ? 0 : (lineNumber - 1) / (totalLines - 1);
+        const y = Math.min(
+          cssHeight - height,
+          Math.max(0, ratio * markerRange),
+        );
+        context.fillStyle = color;
+        context.fillRect(x, y, width, height);
+      };
+
+      for (const lineNumber of lines) {
+        if (lineNumber !== activeLine) {
+          drawMarker(lineNumber, markerColor, 2, 2, 6);
+        }
+      }
+      if (activeLine !== null) {
+        drawMarker(activeLine, activeMarkerColor, 4, 1, 8);
+      }
+    }
+  },
+);
 
 function toggleFallbackLineComment(view: EditorView) {
   const { state } = view;
@@ -180,8 +292,15 @@ function editorTheme(themeMode: ThemeMode) {
     {
       "&": {
         height: "100%",
+        position: "relative",
         color: "var(--text-primary)",
         backgroundColor: "var(--editor-bg)",
+      },
+      ".cm-search-overview": {
+        position: "absolute",
+        right: "1px",
+        zIndex: 10,
+        pointerEvents: "none",
       },
       ".cm-scroller": {
         overflow: "auto",
@@ -343,6 +462,7 @@ function EditorPaneComponent(
         highlightActiveLine(),
         highlightSelectionMatches(),
         search({ top: false, createPanel: createEditorSearchPanel }),
+        searchOverviewPlugin,
         keymap.of([
           {
             key: "Mod-s",

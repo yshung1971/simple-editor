@@ -13,6 +13,11 @@ export type SearchMatchSummary = {
   total: number;
 };
 
+export type SearchLineMatches = {
+  activeLine: number | null;
+  lines: number[];
+};
+
 export function updateSearchQuery(
   current: SearchQuery,
   patch: SearchQueryPatch,
@@ -47,4 +52,26 @@ export function searchMatchSummary(state: EditorState): SearchMatchSummary {
   }
 
   return { current, total };
+}
+
+export function searchMatchLines(state: EditorState): SearchLineMatches {
+  const query = getSearchQuery(state);
+  if (!query.valid || !query.search) {
+    return { activeLine: null, lines: [] };
+  }
+
+  const selection = state.selection.main;
+  const lines = new Set<number>();
+  let activeLine: number | null = null;
+  const cursor = query.getCursor(state);
+
+  for (let next = cursor.next(); !next.done; next = cursor.next()) {
+    const line = state.doc.lineAt(next.value.from);
+    lines.add(line.number);
+    if (next.value.from === selection.from && next.value.to === selection.to) {
+      activeLine = line.number;
+    }
+  }
+
+  return { activeLine, lines: Array.from(lines) };
 }

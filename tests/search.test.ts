@@ -7,7 +7,11 @@ import {
   setSearchQuery,
 } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
-import { searchMatchSummary, updateSearchQuery } from "../src/lib/search.ts";
+import {
+  searchMatchLines,
+  searchMatchSummary,
+  updateSearchQuery,
+} from "../src/lib/search.ts";
 
 const source = "alpha one\nbeta two\nalpha three\ngamma four\nalpha five";
 
@@ -26,6 +30,22 @@ test("search match summary reports the selected match and total", () => {
   }).state;
 
   assert.deepEqual(searchMatchSummary(state), { current: 1, total: 3 });
+});
+
+test("search match lines are unique and identify the active line", () => {
+  const state = searchState(new SearchQuery({ search: "alpha" }));
+  const lineThree = state.doc.line(3);
+  const selected = state.update({
+    selection: {
+      anchor: lineThree.from,
+      head: lineThree.from + "alpha".length,
+    },
+  }).state;
+
+  assert.deepEqual(searchMatchLines(selected), {
+    activeLine: 3,
+    lines: [1, 3, 5],
+  });
 });
 
 test("search query updates preserve existing options", () => {

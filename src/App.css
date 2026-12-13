@@ -37,6 +37,8 @@
   --search-match: rgba(154, 100, 25, 0.16);
   --search-match-border: rgba(154, 100, 25, 0.36);
   --search-match-selected: rgba(154, 100, 25, 0.3);
+  --search-overview: #1f7fc4;
+  --search-overview-active: #0b6fb8;
   --code-bg: #edf1f3;
   --mermaid-accent-0: #2f74c0;
   --mermaid-accent-1: #b34a45;
@@ -74,6 +76,8 @@
   --search-match: rgba(220, 176, 106, 0.18);
   --search-match-border: rgba(220, 176, 106, 0.42);
   --search-match-selected: rgba(220, 176, 106, 0.32);
+  --search-overview: #5ed7ff;
+  --search-overview-active: #a4efff;
   --code-bg: #10161a;
   --mermaid-accent-0: #58a6ff;
   --mermaid-accent-1: #e06c75;
