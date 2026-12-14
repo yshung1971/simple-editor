@@ -1075,7 +1075,6 @@ button:focus-visible,
 .cm-editor .cm-panel.simple-find-panel-host {
   padding: 0;
   overflow: hidden;
-  container-type: inline-size;
   font-family: var(--font-ui);
   font-size: 14px;
 }
@@ -1084,7 +1083,7 @@ button:focus-visible,
   position: relative;
   display: grid;
   grid-template-columns:
-    minmax(0, 200px)
+    200px
     max-content
     minmax(8px, 1fr);
   align-items: center;
@@ -1212,66 +1211,9 @@ button:focus-visible,
   gap: 4px;
 }
 
-@container (max-width: 620px) {
-  .simple-find-panel {
-    padding: 6px;
-  }
-
-  .simple-find-actions {
-    gap: 2px;
-  }
-
-  .simple-find-group {
-    padding-left: 3px;
-  }
-
-  .simple-find-action {
-    width: 28px;
-    height: 28px;
-  }
-
-  .simple-find-input {
-    min-width: 64px;
-    height: 30px;
-  }
-
-  .simple-find-count {
-    min-width: 38px;
-    font-size: 11px;
-  }
-
-  .simple-find-panel {
-    column-gap: 5px;
-    padding: 6px 58px 6px 6px;
-  }
-
-  .cm-editor .simple-find-panel .simple-find-close {
-    top: 6px;
-    right: 6px;
-    height: 30px;
-  }
-}
-
-@container (max-width: 520px) {
-  .simple-find-select-action {
-    display: none;
-  }
-}
-
-@container (max-width: 430px) {
-  .simple-find-whole-word {
-    display: none;
-  }
-
-  .simple-find-input {
-    min-width: 56px;
-  }
-}
-
 .cm-editor .cm-panel.cm-goto-line {
   position: relative;
   padding: 7px 62px 7px 8px;
-  container-type: inline-size;
   font-family: var(--font-ui);
   font-size: 14px;
 }
@@ -1342,27 +1284,6 @@ button:focus-visible,
 .cm-editor .cm-panel.cm-goto-line button.cm-dialog-close:hover {
   background: var(--surface-soft);
   color: var(--text-primary);
-}
-
-@container (max-width: 620px) {
-  .cm-editor .cm-panel.cm-goto-line {
-    padding: 6px 58px 6px 6px;
-  }
-
-  .cm-editor .cm-panel.cm-goto-line form {
-    gap: 5px;
-  }
-
-  .cm-editor .cm-panel.cm-goto-line input,
-  .cm-editor .cm-panel.cm-goto-line button {
-    height: 30px;
-  }
-
-  .cm-editor .cm-panel.cm-goto-line button.cm-dialog-close {
-    top: 6px;
-    right: 6px;
-    height: 30px;
-  }
 }
 
 .cm-button {

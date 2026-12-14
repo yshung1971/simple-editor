@@ -13,13 +13,14 @@ use windows_sys::Win32::{
         HiDpi::GetDpiForWindow,
         Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT},
         WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos,
-            GetSystemMenu, PostMessageW, RegisterClassExW, SetForegroundWindow, SetWindowPos,
-            TrackPopupMenu, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, HTMAXBUTTON, HWND_TOP,
-            SWP_ASYNCWINDOWPOS, SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE,
-            WM_CREATE, WM_DPICHANGED, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
-            WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SIZE, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD,
-            WS_CLIPSIBLINGS, WS_OVERLAPPED, WS_VISIBLE,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW, GetClientRect,
+            GetCursorPos, GetParent, GetSystemMenu, PostMessageW, RegisterClassExW, SendMessageW,
+            SetForegroundWindow, SetWindowPos, TrackPopupMenu, CREATESTRUCTW, CS_HREDRAW,
+            CS_VREDRAW, HTBOTTOM, HTMAXBUTTON, HTTOP, HWND_TOP, SWP_ASYNCWINDOWPOS,
+            SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_CREATE, WM_DPICHANGED,
+            WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+            WM_NCMOUSEMOVE, WM_SIZE, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
+            WS_OVERLAPPED, WS_VISIBLE,
         },
     },
 };
@@ -43,7 +44,36 @@ const SNAP_CLASS: &[u16] = &[
     b'p' as u16,
     0,
 ];
+const RESIZE_CHILD_CLASS: &[u16] = &[
+    b'T' as u16,
+    b'A' as u16,
+    b'U' as u16,
+    b'R' as u16,
+    b'I' as u16,
+    b'_' as u16,
+    b'D' as u16,
+    b'R' as u16,
+    b'A' as u16,
+    b'G' as u16,
+    b'_' as u16,
+    b'R' as u16,
+    b'E' as u16,
+    b'S' as u16,
+    b'I' as u16,
+    b'Z' as u16,
+    b'E' as u16,
+    b'_' as u16,
+    b'B' as u16,
+    b'O' as u16,
+    b'R' as u16,
+    b'D' as u16,
+    b'E' as u16,
+    b'R' as u16,
+    b'S' as u16,
+    0,
+];
 const SUBCLASS_ID: usize = 0x7365_6469_746f_7201;
+const RESIZE_CHILD_SUBCLASS_ID: usize = 0x7365_6469_746f_7202;
 const TITLEBAR_HEIGHT: u32 = 36;
 const BUTTON_WIDTH: u32 = 38;
 const COMPACT_BREAKPOINT: u32 = 540;
@@ -57,9 +87,19 @@ const EVENT_CLICK: &str = "simple-editor://snap/click";
 static SNAP_WINDOWS: LazyLock<Mutex<HashMap<isize, SnapState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OverlayBounds {
+    right_offset: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
 struct SnapState {
     overlay: HWND,
-    manual_bounds: Option<(i32, i32, i32, i32)>,
+    manual_bounds: Option<OverlayBounds>,
+    last_bounds: Option<(i32, i32, i32, i32)>,
+    resize_child: Option<HWND>,
     hovering: bool,
     pressing: bool,
     emit: Box<dyn Fn(&'static str) + Send>,
@@ -131,9 +171,23 @@ pub fn set_snap_overlay_bounds(
     window
         .run_on_main_thread(move || unsafe {
             let hwnd = hwnd as HWND;
+            let mut client_rect = std::mem::zeroed();
+            if GetClientRect(hwnd, &mut client_rect) == 0 {
+                return;
+            }
+
+            let width = width.clamp(1, client_rect.right.max(1));
+            let height = height.clamp(1, client_rect.bottom.max(1));
+            let x = x.clamp(0, client_rect.right.saturating_sub(width));
+            let y = y.clamp(0, client_rect.bottom.saturating_sub(height));
             let mut states = SNAP_WINDOWS.lock().expect("snap state poisoned");
             if let Some(state) = states.get_mut(&(hwnd as isize)) {
-                state.manual_bounds = Some((x, y, width, height));
+                state.manual_bounds = Some(OverlayBounds {
+                    right_offset: client_rect.right.saturating_sub(x + width),
+                    y,
+                    width,
+                    height,
+                });
             }
             drop(states);
             update_overlay_position(hwnd);
@@ -182,6 +236,8 @@ unsafe fn install_hwnd(hwnd: HWND, emit: Box<dyn Fn(&'static str) + Send>) {
         SnapState {
             overlay,
             manual_bounds: None,
+            last_bounds: None,
+            resize_child: None,
             hovering: false,
             pressing: false,
             emit,
@@ -190,6 +246,7 @@ unsafe fn install_hwnd(hwnd: HWND, emit: Box<dyn Fn(&'static str) + Send>) {
     drop(states);
 
     SetWindowSubclass(hwnd, Some(parent_subclass_proc), SUBCLASS_ID, 0);
+    attach_resize_child(hwnd);
     update_overlay_position(hwnd);
 }
 
@@ -216,8 +273,8 @@ unsafe fn module_instance() -> HINSTANCE {
 }
 
 unsafe fn update_overlay_position(hwnd: HWND) {
-    let states = SNAP_WINDOWS.lock().expect("snap state poisoned");
-    let Some(state) = states.get(&(hwnd as isize)) else {
+    let mut states = SNAP_WINDOWS.lock().expect("snap state poisoned");
+    let Some(state) = states.get_mut(&(hwnd as isize)) else {
         return;
     };
 
@@ -227,11 +284,16 @@ unsafe fn update_overlay_position(hwnd: HWND) {
     }
 
     let (x, y, width, height) = if let Some(bounds) = state.manual_bounds {
-        let width = bounds.2.min(rect.right).max(1);
-        let height = bounds.3.min(rect.bottom).max(1);
+        let width = bounds.width.min(rect.right.max(1)).max(1);
+        let height = bounds.height.min(rect.bottom.max(1)).max(1);
         (
-            bounds.0.clamp(0, rect.right - width),
-            bounds.1.clamp(0, rect.bottom - height),
+            rect.right
+                .saturating_sub(bounds.right_offset)
+                .saturating_sub(width)
+                .clamp(0, rect.right.saturating_sub(width)),
+            bounds
+                .y
+                .clamp(0, rect.bottom.saturating_sub(height)),
             width,
             height,
         )
@@ -254,6 +316,11 @@ unsafe fn update_overlay_position(hwnd: HWND) {
         )
     };
 
+    let bounds = (x, y, width, height);
+    if state.last_bounds == Some(bounds) {
+        return;
+    }
+
     SetWindowPos(
         state.overlay,
         HWND_TOP,
@@ -263,6 +330,7 @@ unsafe fn update_overlay_position(hwnd: HWND) {
         height,
         SWP_ASYNCWINDOWPOS | SWP_SHOWWINDOW,
     );
+    state.last_bounds = Some(bounds);
 }
 
 fn scaled(value: u32, dpi: u64) -> i32 {
@@ -277,6 +345,42 @@ unsafe fn remove(hwnd: HWND) {
         .remove(&(hwnd as isize))
     {
         DestroyWindow(state.overlay);
+    }
+}
+
+unsafe fn attach_resize_child(parent: HWND) {
+    {
+        let states = SNAP_WINDOWS.lock().expect("snap state poisoned");
+        if states
+            .get(&(parent as isize))
+            .is_none_or(|state| state.resize_child.is_some())
+        {
+            return;
+        }
+    }
+
+    let child = FindWindowExW(
+        parent,
+        std::ptr::null_mut(),
+        RESIZE_CHILD_CLASS.as_ptr(),
+        std::ptr::null(),
+    );
+    if child.is_null() {
+        return;
+    }
+
+    SetWindowSubclass(
+        child,
+        Some(resize_child_subclass_proc),
+        RESIZE_CHILD_SUBCLASS_ID,
+        0,
+    );
+    if let Some(state) = SNAP_WINDOWS
+        .lock()
+        .expect("snap state poisoned")
+        .get_mut(&(parent as isize))
+    {
+        state.resize_child = Some(child);
     }
 }
 
@@ -299,12 +403,38 @@ unsafe extern "system" fn parent_subclass_proc(
     _ref_data: usize,
 ) -> LRESULT {
     match message {
-        WM_SIZE | WM_DPICHANGED => update_overlay_position(hwnd),
+        WM_SIZE => {
+            attach_resize_child(hwnd);
+            update_overlay_position(hwnd);
+        }
+        WM_DPICHANGED => update_overlay_position(hwnd),
         WM_CLOSE => remove(hwnd),
         _ => {}
     }
 
     DefSubclassProc(hwnd, message, wparam, lparam)
+}
+
+unsafe extern "system" fn resize_child_subclass_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _subclass_id: usize,
+    _ref_data: usize,
+) -> LRESULT {
+    if message == WM_NCLBUTTONDBLCLK && forwards_vertical_border_double_click(wparam as u32) {
+        let parent = GetParent(hwnd);
+        if !parent.is_null() {
+            return SendMessageW(parent, message, wparam, lparam);
+        }
+    }
+
+    DefSubclassProc(hwnd, message, wparam, lparam)
+}
+
+fn forwards_vertical_border_double_click(hit_test: u32) -> bool {
+    hit_test == HTTOP || hit_test == HTBOTTOM
 }
 
 unsafe extern "system" fn overlay_proc(
@@ -392,4 +522,16 @@ unsafe fn parent_for_overlay(overlay: HWND) -> Option<HWND> {
     states
         .iter()
         .find_map(|(parent, state)| (state.overlay == overlay).then_some(*parent as HWND))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forwards_vertical_edge_double_clicks_to_the_parent_window() {
+        assert!(forwards_vertical_border_double_click(HTTOP));
+        assert!(forwards_vertical_border_double_click(HTBOTTOM));
+        assert!(!forwards_vertical_border_double_click(HTMAXBUTTON));
+    }
 }

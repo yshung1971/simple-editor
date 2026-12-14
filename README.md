@@ -51,7 +51,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                       |
 | 預覽     | 可調整 Editor／Preview 比例、點擊原文與預覽同步                    |
-| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
+| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
 | 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
 | 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
 | 外部變更 | 偵測磁碟上的檔案變更，使用 `F5` 或右鍵選單重新載入                 |
@@ -473,13 +473,14 @@ not a fork of Zed or VS Code.
 - Syntax highlighting for JavaScript/TypeScript, JSON, HTML/XML, CSS, Python,
   Rust, C/C++, YAML, SQL, Shell, PowerShell, and INI/Rainmeter, including
   foldable `[Section]` blocks
-- Responsive bottom Find/Replace panel with match case, whole word, regular
-  expressions, match count, and previous/next navigation
+- Bottom Find/Replace panel with match case, whole word, regular expressions,
+  match count, and previous/next navigation
 - Searchable tabs, comments, line movement, and tab management
 - Light/dark themes, configurable line numbers, word wrap, and UI zoom
 - Native open-file, drag-and-drop, Open With, command-line integration, Windows
-  11 Snap Layout, a system window menu on empty tab-bar space, and native
-  context-menu suppression on window chrome and line-number gutters
+  11 Snap Layout, double-click vertical-edge maximize, a system window menu on
+  empty tab-bar space, and native context-menu suppression on window chrome and
+  line-number gutters
 
 ### Supported Formats
 
