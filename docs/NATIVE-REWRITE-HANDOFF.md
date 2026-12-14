@@ -134,6 +134,14 @@ Do not add:
 - Maximized windows retain the previous normal size when restored
 - Empty tab-bar space acts as a window-drag region
 - Right-click menu is disabled on the window-drag region
+- Known limitation in the current Tauri build: after the window has been idle in
+  the background, the first edge-resize drag and drags from empty tab-bar space
+  can lag behind the pointer. Native throttling, resize-IPC, resize-border, and
+  drag-overlay experiments were rolled back because they either did not remove
+  the lag or could interfere with Snap Layout and the close button.
+- The native rewrite should own hit-testing, activation, moving, and resizing in
+  the window procedure. Do not round-trip these operations through a WebView or
+  update `SetWindowRgn` on every `WM_SIZE`.
 - Narrow layout activates at 860 px:
   - Editor and preview stack vertically
   - Splitter becomes horizontal
@@ -844,6 +852,8 @@ Measure idle memory and preview memory before adding Mermaid.
 - No page-level horizontal overflow
 - Maximize, restore, minimize, and close
 - Drag the window using empty tab-bar space
+- Drag the window from empty tab-bar space immediately after a background idle
+- Resize from every window edge immediately after a background idle
 - Right-click on drag area does not open a menu
 
 ## 9. Migration from the Existing Project
@@ -886,6 +896,9 @@ and does not automatically translate React or CodeMirror.
    launching the executable directly.
 7. Memory measurements must use the complete process tree and distinguish
    Working Set from Private Working Set and Private Bytes.
+8. Frameless Windows resizing and moving must be validated on the first drag
+   after background idle. Avoid per-frame `SetWindowRgn` work and WebView IPC
+   in the active drag path.
 
 ## 11. Definition of Done
 

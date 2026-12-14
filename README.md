@@ -77,6 +77,11 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | PowerShell | `.ps1` |
 | Plain Text | `.txt`、`.log`；其他文字檔以純文字開啟 |
 
+### 已知限制
+
+- 在 Windows 上，視窗留在背景一段時間後，第一次拖曳視窗邊緣調整大小，或從 tab bar 空白區拖曳視窗，可能先看到滑鼠移動，視窗稍後才跟上。這是目前 Tauri／WebView2 無邊框視窗流程的已知問題。
+- 曾嘗試在原生層停用 WebView2 背景節流、調整 resize IPC、隱藏 Tauri resize border 與加入 native drag overlay；這些實驗在部分情況下仍無法消除延遲，或會影響 Snap Layout／關閉按鈕，因此已回退，保留目前穩定的視窗操作行為。
+
 ### 下載現成版本
 
 一般使用者請從 [Releases](https://github.com/yshung1971/simple-editor/releases/latest)
@@ -502,6 +507,18 @@ not a fork of Zed or VS Code.
 | Shell / Bash / Zsh | `.sh`, `.bash`, `.zsh` |
 | PowerShell | `.ps1` |
 | Plain Text | `.txt`, `.log`; other text files open as plain text |
+
+### Known Limitations
+
+- On Windows, after the app has been idle in the background, the first
+  edge-resize drag or a drag from empty tab-bar space can show mouse movement
+  before the window catches up. This is a known limitation of the current
+  Tauri/WebView2 frameless-window path.
+- Native-level attempts to disable WebView2 background throttling, reduce resize
+  IPC, hide Tauri's resize border, and add a native drag overlay either did not
+  remove the delay or could affect Snap Layout and the close button in some
+  cases. Those experiments were rolled back to preserve the current stable
+  window behavior.
 
 ### Download
 
