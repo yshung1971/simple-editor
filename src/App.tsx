@@ -632,7 +632,7 @@ function App() {
       if (
         target instanceof Element &&
         target.closest(
-          ".menu-anchor, .tab-bar-actions, .window-controls, .status-bar",
+          ".menu-anchor, .tab-bar-actions, .window-controls, .status-bar, .cm-gutters",
         )
       ) {
         event.preventDefault();

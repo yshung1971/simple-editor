@@ -16,7 +16,7 @@
         "title": "Simple Editor",
         "width": 1200,
         "height": 800,
-        "minWidth": 330,
+        "minWidth": 640,
         "minHeight": 480,
         "center": true,
         "visible": false,
