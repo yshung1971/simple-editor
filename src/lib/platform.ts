@@ -443,6 +443,58 @@ export async function toggleMaximizeWindow() {
   return windowHandle.isMaximized();
 }
 
+export async function listenForWindowSnapEvents(handlers: {
+  onHoverChange: (hovered: boolean) => void;
+  onClick: () => void;
+}): Promise<() => void> {
+  if (!isTauriRuntime) {
+    return () => undefined;
+  }
+
+  const { listen } = await import("@tauri-apps/api/event");
+  const unlisteners = await Promise.all([
+    listen("simple-editor://snap/mouseenter", () => {
+      handlers.onHoverChange(true);
+    }),
+    listen("simple-editor://snap/mouseleave", () => {
+      handlers.onHoverChange(false);
+    }),
+    listen("simple-editor://snap/click", handlers.onClick),
+  ]);
+
+  return () => {
+    for (const unlisten of unlisteners) {
+      unlisten();
+    }
+  };
+}
+
+export async function syncWindowSnapOverlayBounds(element: HTMLElement) {
+  if (!isTauriRuntime || window.innerWidth <= 0 || window.innerHeight <= 0) {
+    return;
+  }
+
+  const bounds = element.getBoundingClientRect();
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const innerSize = await getCurrentWindow().innerSize();
+  const scaleX = innerSize.width / window.innerWidth;
+  const scaleY = innerSize.height / window.innerHeight;
+
+  await invoke("set_snap_overlay_bounds", {
+    x: Math.round(bounds.left * scaleX),
+    y: Math.round(bounds.top * scaleY),
+    width: Math.max(1, Math.round(bounds.width * scaleX)),
+    height: Math.max(1, Math.round(bounds.height * scaleY)),
+  });
+}
+
+export async function showWindowSystemMenu() {
+  if (!isTauriRuntime) {
+    return;
+  }
+  await invoke("show_window_system_menu");
+}
+
 export async function closeAppWindow() {
   if (!isTauriRuntime) {
     return;

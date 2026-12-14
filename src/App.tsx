@@ -58,6 +58,7 @@ import {
   listenForSingleInstanceOpenFiles,
   listenForWindowCloseRequest,
   listenForWindowMetrics,
+  listenForWindowSnapEvents,
   loadStartupFiles,
   minimizeWindow,
   persistWorkspace,
@@ -72,7 +73,9 @@ import {
   setWindowSize,
   setWebviewZoom,
   showAppWindow,
+  showWindowSystemMenu,
   startWindowDragging,
+  syncWindowSnapOverlayBounds,
   toggleMaximizeWindow,
   writeFile,
 } from "./lib/platform";
@@ -116,6 +119,11 @@ const DIVIDER_SIZE = 7;
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+function suppressNativeContextMenu(event: React.MouseEvent) {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 function normalizeZoom(value: number | undefined) {
@@ -190,6 +198,7 @@ function App() {
   const [tabListQuery, setTabListQuery] = useState("");
   const [tabListPosition, setTabListPosition] = useState({ x: 8, y: 40 });
   const [windowMaximized, setWindowMaximized] = useState(false);
+  const [snapOverlayHovered, setSnapOverlayHovered] = useState(false);
   const [compactLayout, setCompactLayout] = useState(
     () => window.matchMedia("(max-width: 860px)").matches,
   );
@@ -212,6 +221,7 @@ function App() {
   const firstTabContextMenuItemRef = useRef<HTMLButtonElement>(null);
   const cancelCloseButtonRef = useRef<HTMLButtonElement>(null);
   const keepExternalChangesButtonRef = useRef<HTMLButtonElement>(null);
+  const maximizeButtonRef = useRef<HTMLButtonElement>(null);
   const dismissedExternalContentRef = useRef<Map<string, string>>(new Map());
   const diskSyncInFlightRef = useRef<Set<string>>(new Set());
   const pendingExternalReloadRef = useRef(pendingExternalReload);
@@ -321,6 +331,16 @@ function App() {
       setErrorMessage((current) => (current === message ? null : current));
     }, 4500);
   }, []);
+
+  const syncSnapOverlayBounds = useCallback(() => {
+    const button = maximizeButtonRef.current;
+    if (!button) {
+      return;
+    }
+    void syncWindowSnapOverlayBounds(button).catch((error) => {
+      showError(`Could not align the Snap Layout overlay: ${String(error)}`);
+    });
+  }, [showError]);
 
   const persistCurrentSettings = useCallback(
     async (settings: UserSettings) => {
@@ -611,10 +631,38 @@ function App() {
   }, [uiLanguage]);
 
   useEffect(() => {
-    void setWebviewZoom(zoomLevel).catch((error) => {
-      showError(`Could not change zoom: ${String(error)}`);
-    });
-  }, [showError, zoomLevel]);
+    void setWebviewZoom(zoomLevel)
+      .then(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => resolve());
+          }),
+      )
+      .then(syncSnapOverlayBounds)
+      .catch((error) => {
+        showError(`Could not change zoom: ${String(error)}`);
+      });
+  }, [showError, syncSnapOverlayBounds, zoomLevel]);
+
+  useEffect(() => {
+    if (!isTauriRuntime) {
+      return;
+    }
+
+    const resizeObserver = new ResizeObserver(syncSnapOverlayBounds);
+    resizeObserver.observe(document.documentElement);
+    if (maximizeButtonRef.current) {
+      resizeObserver.observe(maximizeButtonRef.current);
+    }
+    window.addEventListener("resize", syncSnapOverlayBounds);
+    const frame = requestAnimationFrame(syncSnapOverlayBounds);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", syncSnapOverlayBounds);
+    };
+  }, [syncSnapOverlayBounds]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 860px)");
@@ -2102,19 +2150,76 @@ function App() {
     [beginTabRename, closeTab, requestCloseTabs, showError, syncTabWithDisk],
   );
 
+  const openWindowSystemMenu = useCallback(
+    (event: React.MouseEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(".tab[data-tab-id], .tab-list-item[data-tab-id]")
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      closeTabList();
+      setContextMenu(null);
+      setMenuOpen(false);
+      void showWindowSystemMenu().catch((error) => {
+        showError(`Could not open the window menu: ${String(error)}`);
+      });
+    },
+    [closeTabList, showError],
+  );
+
   const minimizeAppWindow = () => {
     void minimizeWindow().catch((error) => {
       showError(`Could not minimize window: ${String(error)}`);
     });
   };
 
-  const toggleAppWindowMaximized = () => {
+  const toggleAppWindowMaximized = useCallback(() => {
     void toggleMaximizeWindow()
       .then(setWindowMaximized)
       .catch((error) => {
         showError(`Could not resize window: ${String(error)}`);
       });
-  };
+  }, [showError]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: () => void = () => undefined;
+
+    void listenForWindowSnapEvents({
+      onHoverChange: (hovered) => {
+        if (!disposed) {
+          setSnapOverlayHovered(hovered);
+        }
+      },
+      onClick: () => {
+        if (!disposed) {
+          toggleAppWindowMaximized();
+        }
+      },
+    })
+      .then((stopListening) => {
+        if (disposed) {
+          stopListening();
+        } else {
+          unlisten = stopListening;
+        }
+      })
+      .catch((error) => {
+        if (!disposed) {
+          showError(`Could not enable window snap controls: ${String(error)}`);
+        }
+      });
+
+    return () => {
+      disposed = true;
+      unlisten();
+    };
+  }, [showError, toggleAppWindowMaximized]);
 
   const closeApp = () => {
     void closeAppWindow().catch((error) => {
@@ -2207,7 +2312,11 @@ function App() {
       onContextMenu={openContextMenu}
     >
       <header className="top-bar">
-        <div className="menu-anchor" ref={menuRef}>
+        <div
+          className="menu-anchor"
+          ref={menuRef}
+          onContextMenu={suppressNativeContextMenu}
+        >
           <button
             className="topbar-button"
             type="button"
@@ -2573,6 +2682,7 @@ function App() {
           aria-label={text.openFiles}
           ref={tabStripRef}
           onScroll={updateTabScrollState}
+          onContextMenu={openWindowSystemMenu}
         >
           {tabs.map((tab) => (
             <button
@@ -2790,13 +2900,13 @@ function App() {
             setMenuOpen(false);
             createNewTab();
           }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          }}
+          onContextMenu={openWindowSystemMenu}
         />
 
-        <div className="tab-bar-actions">
+        <div
+          className="tab-bar-actions"
+          onContextMenu={suppressNativeContextMenu}
+        >
           <button
             className="new-tab-button"
             onClick={createNewTab}
@@ -2822,7 +2932,11 @@ function App() {
           </button>
         </div>
 
-        <div className="window-controls" aria-label="Window controls">
+        <div
+          className="window-controls"
+          aria-label="Window controls"
+          onContextMenu={suppressNativeContextMenu}
+        >
           <button
             className="window-control-button"
             type="button"
@@ -2833,8 +2947,9 @@ function App() {
             <Minus size={14} strokeWidth={1.7} />
           </button>
           <button
-            className="window-control-button"
+            className={`window-control-button ${snapOverlayHovered ? "is-snap-hover" : ""}`}
             type="button"
+            ref={maximizeButtonRef}
             onClick={toggleAppWindowMaximized}
             data-tooltip={windowMaximized ? text.restore : text.maximize}
             aria-label={
@@ -2971,7 +3086,7 @@ function App() {
         )}
       </main>
 
-      <footer className="status-bar">
+      <footer className="status-bar" onContextMenu={suppressNativeContextMenu}>
         <div
           className="status-path"
           data-tooltip={displayPath(activeTab?.path) || undefined}

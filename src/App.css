@@ -913,7 +913,8 @@ button:focus-visible,
   cursor: pointer;
 }
 
-.window-control-button:hover {
+.window-control-button:hover,
+.window-control-button.is-snap-hover {
   background: var(--surface-soft);
   color: var(--text-primary);
 }

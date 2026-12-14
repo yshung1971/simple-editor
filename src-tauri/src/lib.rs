@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
+#[cfg(windows)]
+mod windows_native;
+
 const MAX_FILE_SIZE: u64 = 32 * 1024 * 1024;
 const MAX_MARKDOWN_IMAGE_SIZE: u64 = 16 * 1024 * 1024;
 const APP_IDENTIFIER: &str = "com.yshung.simpleeditor";
@@ -363,9 +366,7 @@ fn focus_main_window(app: &AppHandle) {
 }
 
 #[cfg(windows)]
-fn disable_browser_accelerator_keys(
-    webview: &tauri::webview::PlatformWebview,
-) -> windows_core::Result<()> {
+fn configure_webview2(webview: &tauri::webview::PlatformWebview) -> windows_core::Result<()> {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
     use windows_core::Interface;
 
@@ -631,6 +632,40 @@ fn take_pending_instance_files(
         .unwrap_or_default()
 }
 
+#[tauri::command]
+fn show_window_system_menu(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        windows_native::show_window_system_menu(&window)
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn set_snap_overlay_bounds(
+    window: tauri::WebviewWindow,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        windows_native::set_snap_overlay_bounds(&window, x, y, width, height)
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (window, x, y, width, height);
+        Ok(())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().manage(PendingInstanceFiles::default());
@@ -654,10 +689,13 @@ pub fn run() {
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("main") {
                 window.with_webview(|webview| {
-                    if let Err(error) = disable_browser_accelerator_keys(&webview) {
-                        eprintln!("Could not disable WebView2 browser accelerators: {error}");
+                    if let Err(error) = configure_webview2(&webview) {
+                        eprintln!("Could not apply WebView2 settings: {error}");
                     }
                 })?;
+                if let Err(error) = windows_native::install_snap_overlay(&window) {
+                    eprintln!("Could not install the Windows Snap Layout overlay: {error}");
+                }
             }
             Ok(())
         })
@@ -672,7 +710,9 @@ pub fn run() {
             prepare_settings_file,
             rename_text_file,
             startup_files,
-            take_pending_instance_files
+            take_pending_instance_files,
+            show_window_system_menu,
+            set_snap_overlay_bounds
         ])
         .run(tauri::generate_context!())
         .expect("error while running Simple Editor");
