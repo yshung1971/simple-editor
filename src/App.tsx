@@ -57,7 +57,6 @@ import {
   listenForFileDrops,
   listenForSingleInstanceOpenFiles,
   listenForWindowCloseRequest,
-  listenForWindowDragDoubleClick,
   listenForWindowMetrics,
   listenForWindowSnapEvents,
   loadStartupFiles,
@@ -76,7 +75,6 @@ import {
   showAppWindow,
   showWindowSystemMenu,
   startWindowDragging,
-  syncWindowDragRegionBounds,
   syncWindowSnapOverlayBounds,
   toggleMaximizeWindow,
   writeFile,
@@ -244,7 +242,6 @@ function App() {
     startY: number;
     started: boolean;
   } | null>(null);
-  const windowDragRegionRef = useRef<HTMLDivElement>(null);
   const suppressTabClickRef = useRef(false);
 
   activeTabIdRef.current = activeTabId;
@@ -692,36 +689,6 @@ function App() {
       window.removeEventListener("resize", syncSnapOverlayBounds);
     };
   }, [syncSnapOverlayBounds]);
-
-  useEffect(() => {
-    if (!ready || !isTauriRuntime) {
-      return;
-    }
-
-    const region = windowDragRegionRef.current;
-    if (!region) {
-      return;
-    }
-
-    let frame = 0;
-    const sync = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        void syncWindowDragRegionBounds(region).catch(() => undefined);
-      });
-    };
-    const observer = new ResizeObserver(sync);
-    observer.observe(region);
-    window.addEventListener("resize", sync);
-    sync();
-
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("resize", sync);
-    };
-  }, [ready]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 860px)");
@@ -1299,33 +1266,6 @@ function App() {
     setActiveTabId(tab.id);
     setPreviewVisible(isMarkdownFile(tab.name));
   }, []);
-
-  useEffect(() => {
-    if (!ready || !isTauriRuntime) {
-      return;
-    }
-
-    let cancelled = false;
-    let dispose: (() => void) | undefined;
-    void listenForWindowDragDoubleClick(() => {
-      setTabListOpen(false);
-      setMenuOpen(false);
-      createNewTab();
-    })
-      .then((unlisten) => {
-        if (cancelled) {
-          unlisten();
-        } else {
-          dispose = unlisten;
-        }
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
-  }, [createNewTab, ready]);
 
   const openFilePicker = useCallback(async () => {
     try {
@@ -2934,7 +2874,6 @@ function App() {
         </button>
 
         <div
-          ref={windowDragRegionRef}
           className="window-drag-region"
           aria-hidden="true"
           data-tooltip={text.newFile}

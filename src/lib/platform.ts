@@ -469,17 +469,6 @@ export async function listenForWindowSnapEvents(handlers: {
   };
 }
 
-export async function listenForWindowDragDoubleClick(
-  callback: () => void,
-): Promise<() => void> {
-  if (!isTauriRuntime) {
-    return () => undefined;
-  }
-
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen("simple-editor://window-drag/double-click", callback);
-}
-
 export async function syncWindowSnapOverlayBounds(element: HTMLElement) {
   if (!isTauriRuntime || window.innerWidth <= 0 || window.innerHeight <= 0) {
     return;
@@ -496,25 +485,6 @@ export async function syncWindowSnapOverlayBounds(element: HTMLElement) {
     y: Math.round(bounds.top * scaleY),
     width: Math.max(1, Math.round(bounds.width * scaleX)),
     height: Math.max(1, Math.round(bounds.height * scaleY)),
-  });
-}
-
-export async function syncWindowDragRegionBounds(element: HTMLElement) {
-  if (!isTauriRuntime || window.innerWidth <= 0 || window.innerHeight <= 0) {
-    return;
-  }
-
-  const bounds = element.getBoundingClientRect();
-  const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  const innerSize = await getCurrentWindow().innerSize();
-  const scaleX = innerSize.width / window.innerWidth;
-  const scaleY = innerSize.height / window.innerHeight;
-
-  await invoke("set_window_drag_region_bounds", {
-    x: Math.round(bounds.left * scaleX),
-    y: Math.round(bounds.top * scaleY),
-    width: Math.round(bounds.width * scaleX),
-    height: Math.round(bounds.height * scaleY),
   });
 }
 

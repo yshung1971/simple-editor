@@ -666,26 +666,6 @@ fn set_snap_overlay_bounds(
     }
 }
 
-#[tauri::command]
-fn set_window_drag_region_bounds(
-    window: tauri::WebviewWindow,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        windows_native::set_window_drag_region_bounds(&window, x, y, width, height)
-    }
-
-    #[cfg(not(windows))]
-    {
-        let _ = (window, x, y, width, height);
-        Ok(())
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().manage(PendingInstanceFiles::default());
@@ -732,8 +712,7 @@ pub fn run() {
             startup_files,
             take_pending_instance_files,
             show_window_system_menu,
-            set_snap_overlay_bounds,
-            set_window_drag_region_bounds
+            set_snap_overlay_bounds
         ])
         .run(tauri::generate_context!())
         .expect("error while running Simple Editor");
