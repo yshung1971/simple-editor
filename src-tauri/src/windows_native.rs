@@ -17,12 +17,12 @@ use windows_sys::Win32::{
             GetCursorPos, GetParent, GetSystemMenu, IsWindow, PostMessageW, RegisterClassExW,
             SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, TrackPopupMenu,
             CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTLEFT,
-            HTMAXBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOP, SWP_ASYNCWINDOWPOS,
-            SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE,
-            WM_CREATE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_NCHITTEST,
-            WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
-            WM_NCMOUSEMOVE, WM_SIZE, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
-            WS_OVERLAPPED, WS_VISIBLE,
+            HTMAXBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOP, MA_ACTIVATE,
+            SWP_ASYNCWINDOWPOS, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, TPM_RETURNCMD,
+            TPM_RIGHTBUTTON, WM_CLOSE, WM_CREATE, WM_DPICHANGED, WM_ENTERSIZEMOVE,
+            WM_EXITSIZEMOVE, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
+            WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SIZE,
+            WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS, WS_OVERLAPPED, WS_VISIBLE,
         },
     },
 };
@@ -395,6 +395,11 @@ unsafe extern "system" fn parent_subclass_proc(
             update_overlay_position(hwnd);
         }
         WM_DPICHANGED => update_overlay_position(hwnd),
+        WM_MOUSEACTIVATE => {
+            SetForegroundWindow(hwnd);
+            let _ = DefSubclassProc(hwnd, message, wparam, lparam);
+            return MA_ACTIVATE as LRESULT;
+        }
         WM_NCLBUTTONDOWN if is_resize_hit_test(wparam as u32) => {
             SetForegroundWindow(hwnd);
         }
