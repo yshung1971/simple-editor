@@ -627,6 +627,32 @@ function App() {
   }, [themeMode]);
 
   useEffect(() => {
+    const suppressWindowChromeContextMenu = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(
+          ".menu-anchor, .tab-bar-actions, .window-controls, .status-bar",
+        )
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+
+    document.addEventListener("contextmenu", suppressWindowChromeContextMenu, {
+      capture: true,
+    });
+    return () => {
+      document.removeEventListener(
+        "contextmenu",
+        suppressWindowChromeContextMenu,
+        { capture: true },
+      );
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = uiLanguage;
   }, [uiLanguage]);
 
