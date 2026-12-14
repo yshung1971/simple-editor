@@ -87,18 +87,9 @@ const EVENT_CLICK: &str = "simple-editor://snap/click";
 static SNAP_WINDOWS: LazyLock<Mutex<HashMap<isize, SnapState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct OverlayBounds {
-    right_offset: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-}
-
 struct SnapState {
     overlay: HWND,
-    manual_bounds: Option<OverlayBounds>,
-    last_bounds: Option<(i32, i32, i32, i32)>,
+    manual_bounds: Option<(i32, i32, i32, i32)>,
     resize_child: Option<HWND>,
     hovering: bool,
     pressing: bool,
@@ -171,23 +162,9 @@ pub fn set_snap_overlay_bounds(
     window
         .run_on_main_thread(move || unsafe {
             let hwnd = hwnd as HWND;
-            let mut client_rect = std::mem::zeroed();
-            if GetClientRect(hwnd, &mut client_rect) == 0 {
-                return;
-            }
-
-            let width = width.clamp(1, client_rect.right.max(1));
-            let height = height.clamp(1, client_rect.bottom.max(1));
-            let x = x.clamp(0, client_rect.right.saturating_sub(width));
-            let y = y.clamp(0, client_rect.bottom.saturating_sub(height));
             let mut states = SNAP_WINDOWS.lock().expect("snap state poisoned");
             if let Some(state) = states.get_mut(&(hwnd as isize)) {
-                state.manual_bounds = Some(OverlayBounds {
-                    right_offset: client_rect.right.saturating_sub(x + width),
-                    y,
-                    width,
-                    height,
-                });
+                state.manual_bounds = Some((x, y, width, height));
             }
             drop(states);
             update_overlay_position(hwnd);
@@ -236,7 +213,6 @@ unsafe fn install_hwnd(hwnd: HWND, emit: Box<dyn Fn(&'static str) + Send>) {
         SnapState {
             overlay,
             manual_bounds: None,
-            last_bounds: None,
             resize_child: None,
             hovering: false,
             pressing: false,
@@ -273,8 +249,8 @@ unsafe fn module_instance() -> HINSTANCE {
 }
 
 unsafe fn update_overlay_position(hwnd: HWND) {
-    let mut states = SNAP_WINDOWS.lock().expect("snap state poisoned");
-    let Some(state) = states.get_mut(&(hwnd as isize)) else {
+    let states = SNAP_WINDOWS.lock().expect("snap state poisoned");
+    let Some(state) = states.get(&(hwnd as isize)) else {
         return;
     };
 
@@ -284,16 +260,11 @@ unsafe fn update_overlay_position(hwnd: HWND) {
     }
 
     let (x, y, width, height) = if let Some(bounds) = state.manual_bounds {
-        let width = bounds.width.min(rect.right.max(1)).max(1);
-        let height = bounds.height.min(rect.bottom.max(1)).max(1);
+        let width = bounds.2.min(rect.right).max(1);
+        let height = bounds.3.min(rect.bottom).max(1);
         (
-            rect.right
-                .saturating_sub(bounds.right_offset)
-                .saturating_sub(width)
-                .clamp(0, rect.right.saturating_sub(width)),
-            bounds
-                .y
-                .clamp(0, rect.bottom.saturating_sub(height)),
+            bounds.0.clamp(0, rect.right - width),
+            bounds.1.clamp(0, rect.bottom - height),
             width,
             height,
         )
@@ -316,11 +287,6 @@ unsafe fn update_overlay_position(hwnd: HWND) {
         )
     };
 
-    let bounds = (x, y, width, height);
-    if state.last_bounds == Some(bounds) {
-        return;
-    }
-
     SetWindowPos(
         state.overlay,
         HWND_TOP,
@@ -330,7 +296,6 @@ unsafe fn update_overlay_position(hwnd: HWND) {
         height,
         SWP_ASYNCWINDOWPOS | SWP_SHOWWINDOW,
     );
-    state.last_bounds = Some(bounds);
 }
 
 fn scaled(value: u32, dpi: u64) -> i32 {

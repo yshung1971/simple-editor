@@ -549,89 +549,26 @@ export async function listenForWindowMetrics(
 
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const windowHandle = getCurrentWindow();
-  let disposed = false;
-  let scaleFactor = window.devicePixelRatio || 1;
-  let maximized = false;
-  let latestPhysicalSize: Awaited<
-    ReturnType<typeof windowHandle.innerSize>
-  > | null = null;
-  let maximizedCheckInFlight = false;
-  let maximizedCheckPending = false;
-
-  const emitSize = (
-    physicalSize: NonNullable<typeof latestPhysicalSize>,
-    maximizedValue = maximized,
-  ) => {
+  const emitState = async () => {
+    const [maximized, physicalSize, scaleFactor] = await Promise.all([
+      windowHandle.isMaximized(),
+      windowHandle.innerSize(),
+      windowHandle.scaleFactor(),
+    ]);
     const logicalSize = physicalSize.toLogical(scaleFactor);
     callback({
-      maximized: maximizedValue,
+      maximized,
       size: {
         width: Math.round(logicalSize.width),
         height: Math.round(logicalSize.height),
       },
     });
   };
-
-  const refreshMaximized = () => {
-    if (maximizedCheckInFlight) {
-      maximizedCheckPending = true;
-      return;
-    }
-    maximizedCheckInFlight = true;
-    void windowHandle
-      .isMaximized()
-      .then((nextMaximized) => {
-        if (!disposed && nextMaximized !== maximized && latestPhysicalSize) {
-          maximized = nextMaximized;
-          emitSize(latestPhysicalSize);
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        maximizedCheckInFlight = false;
-        if (maximizedCheckPending && !disposed) {
-          maximizedCheckPending = false;
-          refreshMaximized();
-        }
-      });
-  };
-
-  const unlistenResize = await windowHandle.onResized(({ payload }) => {
-    if (disposed) {
-      return;
-    }
-    latestPhysicalSize = payload;
-    emitSize(payload);
-    refreshMaximized();
+  const unlisten = await windowHandle.onResized(() => {
+    void emitState();
   });
-  const unlistenScale = await windowHandle.onScaleChanged(({ payload }) => {
-    if (disposed) {
-      return;
-    }
-    scaleFactor = payload.scaleFactor;
-    latestPhysicalSize = payload.size;
-    emitSize(payload.size);
-    refreshMaximized();
-  });
-
-  const [initialMaximized, initialPhysicalSize, initialScaleFactor] =
-    await Promise.all([
-      windowHandle.isMaximized(),
-      windowHandle.innerSize(),
-      windowHandle.scaleFactor(),
-    ]);
-  if (!disposed) {
-    maximized = initialMaximized;
-    scaleFactor = initialScaleFactor;
-    latestPhysicalSize = initialPhysicalSize;
-    emitSize(initialPhysicalSize);
-  }
-
-  return () => {
-    disposed = true;
-    unlistenResize();
-    unlistenScale();
-  };
+  await emitState();
+  return unlisten;
 }
 
 export async function listenForWindowCloseRequest(

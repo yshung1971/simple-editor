@@ -675,31 +675,18 @@ function App() {
       return;
     }
 
-    const button = maximizeButtonRef.current;
-    if (!button) {
-      return;
-    }
-
-    let lastPixelRatio = window.devicePixelRatio;
-    const syncAfterScaleChange = () => {
-      if (window.devicePixelRatio === lastPixelRatio) {
-        return;
-      }
-      lastPixelRatio = window.devicePixelRatio;
-      syncSnapOverlayBounds();
-    };
     const resizeObserver = new ResizeObserver(syncSnapOverlayBounds);
-    resizeObserver.observe(button);
-    if (button.parentElement) {
-      resizeObserver.observe(button.parentElement);
+    resizeObserver.observe(document.documentElement);
+    if (maximizeButtonRef.current) {
+      resizeObserver.observe(maximizeButtonRef.current);
     }
-    window.addEventListener("resize", syncAfterScaleChange);
+    window.addEventListener("resize", syncSnapOverlayBounds);
     const frame = requestAnimationFrame(syncSnapOverlayBounds);
 
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
-      window.removeEventListener("resize", syncAfterScaleChange);
+      window.removeEventListener("resize", syncSnapOverlayBounds);
     };
   }, [syncSnapOverlayBounds]);
 
