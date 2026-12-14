@@ -14,11 +14,13 @@ use windows_sys::Win32::{
         Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT},
         WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW, GetClientRect,
-            GetCursorPos, GetParent, GetSystemMenu, PostMessageW, RegisterClassExW, SendMessageW,
-            SetForegroundWindow, SetWindowPos, TrackPopupMenu, CREATESTRUCTW, CS_HREDRAW,
-            CS_VREDRAW, HTBOTTOM, HTMAXBUTTON, HTTOP, HWND_TOP, SWP_ASYNCWINDOWPOS,
-            SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_CREATE, WM_DPICHANGED,
-            WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+            GetCursorPos, GetParent, GetSystemMenu, IsWindow, PostMessageW, RegisterClassExW,
+            SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, TrackPopupMenu,
+            CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTLEFT,
+            HTMAXBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOP, SWP_ASYNCWINDOWPOS,
+            SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE,
+            WM_CREATE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_NCHITTEST,
+            WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
             WM_NCMOUSEMOVE, WM_SIZE, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
             WS_OVERLAPPED, WS_VISIBLE,
         },
@@ -349,6 +351,26 @@ unsafe fn attach_resize_child(parent: HWND) {
     }
 }
 
+unsafe fn set_resize_child_visible(parent: HWND, visible: bool) {
+    let child = SNAP_WINDOWS
+        .lock()
+        .expect("snap state poisoned")
+        .get(&(parent as isize))
+        .and_then(|state| state.resize_child);
+    if let Some(child) = child {
+        if IsWindow(child) != 0 {
+            ShowWindow(
+                child,
+                if visible {
+                    SW_SHOWNOACTIVATE
+                } else {
+                    SW_HIDE
+                },
+            );
+        }
+    }
+}
+
 unsafe fn emit(hwnd: HWND, event: &'static str) {
     if let Some(state) = SNAP_WINDOWS
         .lock()
@@ -373,11 +395,22 @@ unsafe extern "system" fn parent_subclass_proc(
             update_overlay_position(hwnd);
         }
         WM_DPICHANGED => update_overlay_position(hwnd),
+        WM_NCLBUTTONDOWN if is_resize_hit_test(wparam as u32) => {
+            SetForegroundWindow(hwnd);
+        }
+        WM_ENTERSIZEMOVE => {
+            SetForegroundWindow(hwnd);
+            set_resize_child_visible(hwnd, false);
+        }
         WM_CLOSE => remove(hwnd),
         _ => {}
     }
 
-    DefSubclassProc(hwnd, message, wparam, lparam)
+    let result = DefSubclassProc(hwnd, message, wparam, lparam);
+    if message == WM_EXITSIZEMOVE {
+        set_resize_child_visible(hwnd, true);
+    }
+    result
 }
 
 unsafe extern "system" fn resize_child_subclass_proc(
@@ -388,6 +421,13 @@ unsafe extern "system" fn resize_child_subclass_proc(
     _subclass_id: usize,
     _ref_data: usize,
 ) -> LRESULT {
+    if message == WM_NCLBUTTONDOWN {
+        let parent = GetParent(hwnd);
+        if !parent.is_null() {
+            SetForegroundWindow(parent);
+        }
+    }
+
     if message == WM_NCLBUTTONDBLCLK && forwards_vertical_border_double_click(wparam as u32) {
         let parent = GetParent(hwnd);
         if !parent.is_null() {
@@ -400,6 +440,20 @@ unsafe extern "system" fn resize_child_subclass_proc(
 
 fn forwards_vertical_border_double_click(hit_test: u32) -> bool {
     hit_test == HTTOP || hit_test == HTBOTTOM
+}
+
+fn is_resize_hit_test(hit_test: u32) -> bool {
+    matches!(
+        hit_test,
+        HTLEFT
+            | HTRIGHT
+            | HTTOP
+            | HTBOTTOM
+            | HTTOPLEFT
+            | HTTOPRIGHT
+            | HTBOTTOMLEFT
+            | HTBOTTOMRIGHT
+    )
 }
 
 unsafe extern "system" fn overlay_proc(
@@ -498,5 +552,22 @@ mod tests {
         assert!(forwards_vertical_border_double_click(HTTOP));
         assert!(forwards_vertical_border_double_click(HTBOTTOM));
         assert!(!forwards_vertical_border_double_click(HTMAXBUTTON));
+    }
+
+    #[test]
+    fn recognizes_all_resize_hit_tests() {
+        for hit_test in [
+            HTLEFT,
+            HTRIGHT,
+            HTTOP,
+            HTBOTTOM,
+            HTTOPLEFT,
+            HTTOPRIGHT,
+            HTBOTTOMLEFT,
+            HTBOTTOMRIGHT,
+        ] {
+            assert!(is_resize_hit_test(hit_test));
+        }
+        assert!(!is_resize_hit_test(HTMAXBUTTON));
     }
 }
