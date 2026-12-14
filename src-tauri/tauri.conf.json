@@ -21,6 +21,7 @@
         "center": true,
         "visible": false,
         "decorations": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling",
         "dragDropEnabled": true,
         "zoomHotkeysEnabled": false
       }
