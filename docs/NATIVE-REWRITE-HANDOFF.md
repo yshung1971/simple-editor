@@ -134,11 +134,9 @@ Do not add:
 - Maximized windows retain the previous normal size when restored
 - Empty tab-bar space acts as a window-drag region
 - Right-click menu is disabled on the window-drag region
-- Known limitation in the current Tauri build: after the window has been idle in
-  the background, the first edge-resize drag and drags from empty tab-bar space
-  can lag behind the pointer. Native throttling, resize-IPC, resize-border, and
-  drag-overlay experiments were rolled back because they either did not remove
-  the lag or could interfere with Snap Layout and the close button.
+- External-change checks on window focus or visibility are deferred to idle and
+  inspect only the active tab. File reads run on the blocking thread pool so
+  re-activation does not stall resize or drag input.
 - The native rewrite should own hit-testing, activation, moving, and resizing in
   the window procedure. Do not round-trip these operations through a WebView or
   update `SetWindowRgn` on every `WM_SIZE`.

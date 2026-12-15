@@ -54,7 +54,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
 | 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
 | 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
-| 外部變更 | 偵測磁碟上的檔案變更，使用 `F5` 或右鍵選單重新載入                 |
+| 外部變更 | 回到視窗或切換分頁時自動檢查磁碟上的檔案變更，也可使用 `F5` 或右鍵選單重新載入 |
 
 ### 支援的檔案格式
 
@@ -76,11 +76,6 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | Shell／Bash／Zsh | `.sh`、`.bash`、`.zsh` |
 | PowerShell | `.ps1` |
 | Plain Text | `.txt`、`.log`；其他文字檔以純文字開啟 |
-
-### 已知限制
-
-- 在 Windows 上，視窗留在背景一段時間後，第一次拖曳視窗邊緣調整大小，或從 tab bar 空白區拖曳視窗，可能先看到滑鼠移動，視窗稍後才跟上。這是目前 Tauri／WebView2 無邊框視窗流程的已知問題。
-- 曾嘗試在原生層停用 WebView2 背景節流、調整 resize IPC、隱藏 Tauri resize border 與加入 native drag overlay；這些實驗在部分情況下仍無法消除延遲，或會影響 Snap Layout／關閉按鈕，因此已回退，保留目前穩定的視窗操作行為。
 
 ### 下載現成版本
 
@@ -482,6 +477,8 @@ not a fork of Zed or VS Code.
   match count, and previous/next navigation
 - Searchable tabs, comments, line movement, and tab management
 - Light/dark themes, configurable line numbers, word wrap, and UI zoom
+- External-change detection when returning to the window or switching tabs,
+  plus `F5` and context-menu reload
 - Native open-file, drag-and-drop, Open With, command-line integration, Windows
   11 Snap Layout, double-click vertical-edge maximize, a system window menu on
   empty tab-bar space, and native context-menu suppression on window chrome and
@@ -507,18 +504,6 @@ not a fork of Zed or VS Code.
 | Shell / Bash / Zsh | `.sh`, `.bash`, `.zsh` |
 | PowerShell | `.ps1` |
 | Plain Text | `.txt`, `.log`; other text files open as plain text |
-
-### Known Limitations
-
-- On Windows, after the app has been idle in the background, the first
-  edge-resize drag or a drag from empty tab-bar space can show mouse movement
-  before the window catches up. This is a known limitation of the current
-  Tauri/WebView2 frameless-window path.
-- Native-level attempts to disable WebView2 background throttling, reduce resize
-  IPC, hide Tauri's resize border, and add a native drag overlay either did not
-  remove the delay or could affect Snap Layout and the close button in some
-  cases. Those experiments were rolled back to preserve the current stable
-  window behavior.
 
 ### Download
 
