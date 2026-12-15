@@ -410,8 +410,7 @@ fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(directory.join("settings.json"))
 }
 
-#[tauri::command]
-fn read_text_file(path: String) -> Result<TextFilePayload, String> {
+fn read_text_file_sync(path: String) -> Result<TextFilePayload, String> {
     let canonical = fs::canonicalize(&path)
         .map_err(|error| command_error(&format!("Could not access {path}"), error))?;
     let metadata = fs::metadata(&canonical)
@@ -444,6 +443,13 @@ fn read_text_file(path: String) -> Result<TextFilePayload, String> {
         content,
         encoding: encoding.label().to_string(),
     })
+}
+
+#[tauri::command]
+async fn read_text_file(path: String) -> Result<TextFilePayload, String> {
+    tauri::async_runtime::spawn_blocking(move || read_text_file_sync(path))
+        .await
+        .map_err(|error| command_error("Could not read text file", error))?
 }
 
 #[tauri::command]

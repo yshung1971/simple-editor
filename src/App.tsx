@@ -1657,30 +1657,50 @@ function App() {
       return;
     }
 
-    const checkOpenTabs = () => {
+    let scheduledSync: number | null = null;
+    let scheduledWithIdleCallback = false;
+
+    const syncActiveTab = () => {
+      scheduledSync = null;
       const activeId = activeTabIdRef.current;
       if (activeId) {
         void syncTabWithDisk(activeId);
       }
-      const inactiveCleanTabIds = tabsRef.current
-        .filter((tab) => tab.id !== activeId && tab.path && !isDirty(tab))
-        .map((tab) => tab.id);
-      void (async () => {
-        for (const tabId of inactiveCleanTabIds) {
-          await syncTabWithDisk(tabId);
-        }
-      })();
     };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        checkOpenTabs();
+
+    const scheduleActiveTabSync = () => {
+      if (scheduledSync !== null) {
+        return;
+      }
+      // Defer background file checks so returning focus never delays the first native input.
+      if (typeof window.requestIdleCallback === "function") {
+        scheduledWithIdleCallback = true;
+        scheduledSync = window.requestIdleCallback(syncActiveTab, {
+          timeout: 1000,
+        });
+      } else {
+        scheduledWithIdleCallback = false;
+        scheduledSync = window.setTimeout(syncActiveTab, 250);
       }
     };
 
-    window.addEventListener("focus", checkOpenTabs);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        scheduleActiveTabSync();
+      }
+    };
+
+    window.addEventListener("focus", scheduleActiveTabSync);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      window.removeEventListener("focus", checkOpenTabs);
+      if (scheduledSync !== null) {
+        if (scheduledWithIdleCallback) {
+          window.cancelIdleCallback(scheduledSync);
+        } else {
+          window.clearTimeout(scheduledSync);
+        }
+      }
+      window.removeEventListener("focus", scheduleActiveTabSync);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [ready, syncTabWithDisk]);
