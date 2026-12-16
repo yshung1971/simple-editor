@@ -56,8 +56,12 @@ const COPY = {
     zoomDescription: "Scale the whole application interface.",
     split: "Editor / preview split",
     splitDescription: "Initial width allocated to the editor.",
-    previewVisible: "Show Markdown preview",
-    previewVisibleDescription: "Use the split preview when opening Markdown.",
+    previewMode: "Markdown preview",
+    previewModeDescription:
+      "Choose how Markdown opens: editor only, split, or preview only.",
+    previewOff: "Off",
+    previewSplit: "Split",
+    previewOnly: "Preview only",
     recentLimit: "Recently Opened entries",
     recentLimitDescription: "Show between 3 and 10 files in the File menu.",
     fontFamily: "Font family",
@@ -116,8 +120,11 @@ const COPY = {
     zoomDescription: "縮放整個應用程式介面。",
     split: "編輯器／預覽比例",
     splitDescription: "編輯器初始分配的工作區寬度。",
-    previewVisible: "顯示 Markdown 預覽",
-    previewVisibleDescription: "開啟 Markdown 時使用分割預覽。",
+    previewMode: "Markdown 預覽",
+    previewModeDescription: "選擇 Markdown 的開啟方式：不預覽、分割或僅預覽。",
+    previewOff: "不預覽",
+    previewSplit: "分割",
+    previewOnly: "僅預覽",
     recentLimit: "最近開啟筆數",
     recentLimitDescription: "File 選單顯示 3 到 10 個最近檔案。",
     fontFamily: "字型家族",
@@ -499,15 +506,25 @@ export function SettingsDialog({
                       <output>{Math.round(draft.splitPercent * 100)}%</output>
                     </span>
                   </label>
+                  <div className="settings-row">
+                    <span>
+                      <strong>{copy.previewMode}</strong>
+                      <small>{copy.previewModeDescription}</small>
+                    </span>
+                    <Segmented
+                      label={copy.previewMode}
+                      value={draft.previewMode}
+                      options={[
+                        { value: "off", label: copy.previewOff },
+                        { value: "split", label: copy.previewSplit },
+                        { value: "previewOnly", label: copy.previewOnly },
+                      ]}
+                      onChange={(previewMode) =>
+                        setDraft((current) => ({ ...current, previewMode }))
+                      }
+                    />
+                  </div>
                 </div>
-                <ToggleRow
-                  label={copy.previewVisible}
-                  description={copy.previewVisibleDescription}
-                  checked={draft.previewVisible}
-                  onChange={(previewVisible) =>
-                    setDraft((current) => ({ ...current, previewVisible }))
-                  }
-                />
                 <NumberField
                   label={copy.recentLimit}
                   description={copy.recentLimitDescription}

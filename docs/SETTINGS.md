@@ -18,14 +18,14 @@ Saving GUI changes writes the active settings file and applies most settings
 immediately. Some settings, such as `behavior.instanceMode`, are read only when
 a new process starts.
 
-## Version 5 Example
+## Version 6 Example
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
-  "previewVisible": true,
+  "previewMode": "split",
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
@@ -67,16 +67,18 @@ a new process starts.
 - Font-family values are trimmed and limited to 240 characters.
 - Empty or invalid font-family values use the built-in default.
 - Unknown fields are ignored when the settings are normalized and saved.
-- `version` is always normalized to `5`.
+- `version` is always normalized to `6`.
+- Legacy `previewVisible` is migrated when `previewMode` is absent:
+  `true` becomes `"split"` and `false` becomes `"off"`.
 
 ## Root Parameters
 
 | Parameter | Available values | Default | Description |
 | --- | --- | --- | --- |
-| `version` | `5` | `5` | Settings schema version. Older or unknown input is normalized to `5`. |
+| `version` | `6` | `6` | Settings schema version. Older or unknown input is normalized to `6`. |
 | `uiLanguage` | `"en"`, `"zh-TW"` | `"en"` | UI language. Invalid values fall back to English. |
 | `themeMode` | `"light"`, `"dark"` | System theme on first run; `"dark"` for invalid input | Light or dark appearance. |
-| `previewVisible` | `true`, `false` | `true` | Preview-panel preference. The current file type can still determine whether the preview is available. |
+| `previewMode` | `"off"`, `"split"`, `"previewOnly"` | `"split"` | Markdown preview mode: editor only, editor plus preview, or preview only. The preview button in the tab bar cycles these modes. Non-Markdown files always use the editor. |
 | `splitPercent` | `0.25` to `0.75` | `0.5` | Editor share of the workspace. The layout is horizontal on wide windows and vertical in the compact layout. |
 | `zoomLevel` | `0.5` to `2.0` | `1.0` | Whole-UI zoom. `1.0` is 100% and `2.0` is 200%. Keyboard zoom changes by 0.1 per step. |
 

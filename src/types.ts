@@ -1,6 +1,7 @@
 export type ThemeMode = "light" | "dark";
 export type UiLanguage = "en" | "zh-TW";
 export type InstanceMode = "single" | "multi";
+export type PreviewMode = "off" | "split" | "previewOnly";
 
 export type EditorTab = {
   id: string;
@@ -17,13 +18,13 @@ export type EditorTab = {
 };
 
 export type WorkspaceSnapshot = {
-  version: 1;
+  version: 2;
   updatedAt: number;
   tabs: EditorTab[];
   recentPaths?: string[];
   activeTabId: string | null;
   themeMode: ThemeMode;
-  previewVisible: boolean;
+  previewMode: PreviewMode;
   splitPercent?: number;
   zoomLevel?: number;
 };
@@ -59,10 +60,10 @@ export type WindowSettings = {
 };
 
 export type UserSettings = {
-  version: 5;
+  version: 6;
   uiLanguage: UiLanguage;
   themeMode: ThemeMode;
-  previewVisible: boolean;
+  previewMode: PreviewMode;
   splitPercent: number;
   zoomLevel: number;
   editor: EditorSettings;

@@ -992,6 +992,11 @@ button:focus-visible,
     minmax(0, 1fr);
 }
 
+.workspace.is-preview-only {
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--surface-raised);
+}
+
 .workspace.is-resizing {
   user-select: none;
 }

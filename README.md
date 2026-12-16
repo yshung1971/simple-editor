@@ -50,7 +50,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊 |
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                       |
-| 預覽     | 可調整 Editor／Preview 比例、點擊原文與預覽同步                    |
+| 預覽     | 三種 Markdown 模式（不預覽／原始檔＋預覽／僅預覽）、可調整 Editor／Preview 比例、點擊原文與預覽同步 |
 | 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
 | 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
 | 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
@@ -301,10 +301,10 @@ UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個�
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
-  "previewVisible": true,
+  "previewMode": "split",
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
@@ -340,10 +340,10 @@ UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個�
 
 | 欄位             | Available values    | 預設         | 說明                                         |
 | ---------------- | ------------------- | ------------ | -------------------------------------------- |
-| `version`        | `5`                 | `5`          | Settings schema 版本；舊值會正規化為 `5`     |
+| `version`        | `6`                 | `6`          | Settings schema 版本；舊值會正規化為 `6`     |
 | `uiLanguage`     | `"en"`、`"zh-TW"`   | `"en"`       | English／繁體中文 UI                         |
 | `themeMode`      | `"light"`、`"dark"` | 首次跟隨系統 | Light／dark theme                            |
-| `previewVisible` | `true`、`false`     | `true`       | Preview 面板偏好；檔案類型仍可能限制是否可用 |
+| `previewMode`    | `"off"`、`"split"`、`"previewOnly"` | `"split"` | Markdown 預覽模式：不預覽、原始檔＋預覽、僅預覽；工具列預覽按鈕會依序切換 |
 | `splitPercent`   | `0.25`–`0.75`       | `0.5`        | Editor 在 workspace 所佔比例                 |
 | `zoomLevel`      | `0.5`–`2.0`         | `1.0`        | 整個 UI 的縮放；`2.0` 代表 200%              |
 
@@ -402,7 +402,8 @@ session，不會寫入 `settings.json`。
 - `tabSize`、`window.width`、`window.height` 會四捨五入為整數。
 - Font-family 會 trim，最長保留 240 字元。
 - 未知欄位會在下次儲存時被忽略。
-- `version` 會一律寫回 `5`。
+- `version` 會一律寫回 `6`。
+- 舊版 `previewVisible` 會遷移：`true` → `"split"`、`false` → `"off"`。
 
 更完整的英文版本請見 [docs/SETTINGS.md](docs/SETTINGS.md)。
 
@@ -469,7 +470,8 @@ not a fork of Zed or VS Code.
 - Multi-tab UTF-8/UTF-16/UTF-32/ANSI/Big5 editing with encoding detection,
   original-encoding saves, and hot-exit recovery
 - GFM Markdown preview, sanitized HTML, and Mermaid diagrams
-- Split editor/preview workspace with click synchronization
+- Markdown preview modes for editor only, split editor + preview, and preview
+  only, with click synchronization in split view
 - Syntax highlighting for JavaScript/TypeScript, JSON, HTML/XML, CSS, Python,
   Rust, C/C++, YAML, SQL, Shell, PowerShell, and INI/Rainmeter, including
   foldable `[Section]` blocks

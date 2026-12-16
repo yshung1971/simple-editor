@@ -8,6 +8,7 @@ import type {
   WorkspaceSnapshot,
 } from "../types";
 import { normalizeRecentPaths } from "./recentFiles";
+import { normalizePreviewMode } from "./previewMode";
 import { parseUserSettings, serializeUserSettings } from "./settings";
 import { normalizeExternalUrl } from "./url";
 
@@ -18,6 +19,15 @@ const SESSION_KEY = "simple-editor.workspace.v1";
 const SETTINGS_KEY = "simple-editor.settings.v1";
 const MAX_LOCAL_WORKSPACE_CACHE_LENGTH = 4 * 1024 * 1024;
 const MAX_INLINE_WORKSPACE_TAB_LENGTH = 1024 * 1024;
+
+type StoredWorkspaceSnapshot = Omit<
+  WorkspaceSnapshot,
+  "version" | "previewMode"
+> & {
+  version: 1 | 2;
+  previewMode?: WorkspaceSnapshot["previewMode"];
+  previewVisible?: boolean;
+};
 
 function fileName(path: string) {
   const normalized = path.replaceAll("\\", "/");
@@ -369,8 +379,8 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
       : null;
     const candidates = [localRaw, nativeRaw]
       .filter((value): value is string => Boolean(value))
-      .map((value) => JSON.parse(value) as WorkspaceSnapshot)
-      .filter((value) => value.version === 1);
+      .map((value) => JSON.parse(value) as StoredWorkspaceSnapshot)
+      .filter((value) => value.version === 1 || value.version === 2);
 
     if (candidates.length === 0) {
       return null;
@@ -397,8 +407,14 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
         // Skip files that disappeared while the workspace was closed.
       }
     }
+    const previewMode = normalizePreviewMode(
+      restored.previewMode,
+      restored.previewVisible,
+    );
     return {
       ...restored,
+      version: 2,
+      previewMode,
       tabs,
       recentPaths: normalizeRecentPaths(restored.recentPaths),
     };

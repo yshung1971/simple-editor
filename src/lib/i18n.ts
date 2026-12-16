@@ -45,10 +45,9 @@ export type AppText = {
   openFiles: string;
   dragToReorder: string;
   middleClickToClose: string;
-  showPreview: string;
-  hidePreview: string;
-  showMarkdownPreview: string;
-  hideMarkdownPreview: string;
+  previewModeOff: string;
+  previewModeSplit: string;
+  previewModePreviewOnly: string;
   minimize: string;
   minimizeWindow: string;
   maximize: string;
@@ -136,10 +135,9 @@ const EN_TEXT: AppText = {
   openFiles: "Open files",
   dragToReorder: "drag to reorder",
   middleClickToClose: "middle-click to close",
-  showPreview: "Show preview",
-  hidePreview: "Hide preview",
-  showMarkdownPreview: "Show markdown preview",
-  hideMarkdownPreview: "Hide markdown preview",
+  previewModeOff: "Preview: editor only (click for split preview)",
+  previewModeSplit: "Preview: editor and preview (click for preview only)",
+  previewModePreviewOnly: "Preview: preview only (click to hide preview)",
   minimize: "Minimize",
   minimizeWindow: "Minimize window",
   maximize: "Maximize",
@@ -231,10 +229,9 @@ const ZH_TW_TEXT: AppText = {
   openFiles: "已開啟檔案",
   dragToReorder: "拖曳可重新排序",
   middleClickToClose: "滑鼠中鍵可關閉",
-  showPreview: "顯示預覽",
-  hidePreview: "隱藏預覽",
-  showMarkdownPreview: "顯示 Markdown 預覽",
-  hideMarkdownPreview: "隱藏 Markdown 預覽",
+  previewModeOff: "預覽：不預覽（點擊切換為原始檔＋預覽）",
+  previewModeSplit: "預覽：原始檔＋Markdown 預覽（點擊切換為僅預覽）",
+  previewModePreviewOnly: "預覽：僅預覽（點擊切換為不預覽）",
   minimize: "最小化",
   minimizeWindow: "最小化視窗",
   maximize: "最大化",

@@ -1,10 +1,15 @@
-import type { EditorTab, ThemeMode, WorkspaceSnapshot } from "../types";
+import type {
+  EditorTab,
+  PreviewMode,
+  ThemeMode,
+  WorkspaceSnapshot,
+} from "../types";
 
 type WorkspaceSnapshotInput = {
   tabs: EditorTab[];
   activeTabId: string | null;
   themeMode: ThemeMode;
-  previewVisible: boolean;
+  previewMode: PreviewMode;
   splitPercent: number;
   zoomLevel: number;
   recentPaths: readonly string[];
@@ -15,20 +20,20 @@ export function createWorkspaceSnapshot({
   tabs,
   activeTabId,
   themeMode,
-  previewVisible,
+  previewMode,
   splitPercent,
   zoomLevel,
   recentPaths,
   updatedAt = Date.now(),
 }: WorkspaceSnapshotInput): WorkspaceSnapshot {
   return {
-    version: 1,
+    version: 2,
     updatedAt,
     tabs,
     recentPaths: [...recentPaths],
     activeTabId,
     themeMode,
-    previewVisible,
+    previewMode,
     splitPercent,
     zoomLevel,
   };

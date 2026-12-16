@@ -39,6 +39,7 @@ import { TooltipLayer } from "./components/TooltipLayer";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
 import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
+import { DEFAULT_PREVIEW_MODE, nextPreviewMode } from "./lib/previewMode";
 import {
   createUntitledTab,
   fileName,
@@ -94,6 +95,7 @@ import type {
   BehaviorSettings,
   EditorSettings,
   EditorTab,
+  PreviewMode,
   PreviewSettings,
   ThemeMode,
   UiLanguage,
@@ -146,7 +148,8 @@ function App() {
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>("en");
-  const [previewVisible, setPreviewVisible] = useState(true);
+  const [previewMode, setPreviewMode] =
+    useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
   const [splitPercent, setSplitPercent] = useState(0.5);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [isResizing, setIsResizing] = useState(false);
@@ -299,10 +302,10 @@ function App() {
   const text = appText(uiLanguage);
   const currentSettings = useMemo<UserSettings>(
     () => ({
-      version: 5,
+      version: 6,
       uiLanguage,
       themeMode,
-      previewVisible,
+      previewMode,
       splitPercent,
       zoomLevel,
       editor: editorSettings,
@@ -313,8 +316,8 @@ function App() {
     [
       behaviorSettings,
       editorSettings,
+      previewMode,
       previewSettings,
-      previewVisible,
       splitPercent,
       themeMode,
       uiLanguage,
@@ -428,7 +431,6 @@ function App() {
       }
       closeTabList();
       setActiveTabId(tab.id);
-      setPreviewVisible(isMarkdownFile(tab.name));
       window.requestAnimationFrame(() => {
         const strip = tabStripRef.current;
         const target = strip
@@ -497,7 +499,7 @@ function App() {
       const fallbackTheme = restored?.themeMode ?? initialTheme();
       const restoredSettings = settings ?? {
         ...createDefaultUserSettings(fallbackTheme),
-        previewVisible: restored?.previewVisible ?? true,
+        previewMode: restored?.previewMode ?? DEFAULT_PREVIEW_MODE,
         splitPercent: normalizeSplit(restored?.splitPercent),
         zoomLevel: normalizeZoom(restored?.zoomLevel),
       };
@@ -570,7 +572,7 @@ function App() {
       );
       setThemeMode(effectiveSettings.themeMode);
       setUiLanguage(effectiveSettings.uiLanguage);
-      setPreviewVisible(effectiveSettings.previewVisible);
+      setPreviewMode(effectiveSettings.previewMode);
       setSplitPercent(normalizeSplit(effectiveSettings.splitPercent));
       setZoomLevel(normalizeZoom(effectiveSettings.zoomLevel));
       setEditorSettings(effectiveSettings.editor);
@@ -940,7 +942,7 @@ function App() {
         activeTabId: activeId,
         recentPaths,
         themeMode: settings.themeMode,
-        previewVisible: settings.previewVisible,
+        previewMode: settings.previewMode,
         splitPercent: settings.splitPercent,
         zoomLevel: settings.zoomLevel,
       });
@@ -1021,7 +1023,7 @@ function App() {
       activeTabId,
       recentPaths,
       themeMode,
-      previewVisible,
+      previewMode,
       splitPercent,
       zoomLevel,
     });
@@ -1036,7 +1038,7 @@ function App() {
     };
   }, [
     activeTabId,
-    previewVisible,
+    previewMode,
     ready,
     recentPaths,
     showError,
@@ -1264,7 +1266,6 @@ function App() {
     const tab = createUntitledTab();
     setTabs((current) => [...current, tab]);
     setActiveTabId(tab.id);
-    setPreviewVisible(isMarkdownFile(tab.name));
   }, []);
 
   const openFilePicker = useCallback(async () => {
@@ -1280,7 +1281,6 @@ function App() {
       const tab = tabFromPayload(payload);
       setTabs((current) => [...current, tab]);
       setActiveTabId(tab.id);
-      setPreviewVisible(isMarkdownFile(tab.name));
       rememberRecentPath(payload.path);
     } catch (error) {
       showError(`Could not open file: ${String(error)}`);
@@ -1291,7 +1291,7 @@ function App() {
     (settings: UserSettings) => {
       setUiLanguage(settings.uiLanguage);
       setThemeMode(settings.themeMode);
-      setPreviewVisible(settings.previewVisible);
+      setPreviewMode(settings.previewMode);
       setSplitPercent(normalizeSplit(settings.splitPercent));
       setZoomLevel(normalizeZoom(settings.zoomLevel));
       setEditorSettings(settings.editor);
@@ -1316,13 +1316,11 @@ function App() {
       );
       if (existing) {
         setActiveTabId(existing.id);
-        setPreviewVisible(false);
         return;
       }
       const tab = tabFromPayload(payload);
       setTabs((current) => [...current, tab]);
       setActiveTabId(tab.id);
-      setPreviewVisible(false);
     } catch (error) {
       showError(`Could not open settings file: ${String(error)}`);
     }
@@ -2130,11 +2128,6 @@ function App() {
     const menuHeight = 330;
     setMenuOpen(false);
     setActiveTabId(tabId);
-    setPreviewVisible(
-      isMarkdownFile(
-        tabsRef.current.find((tab) => tab.id === tabId)?.name ?? "",
-      ),
-    );
     setContextMenu({
       x: Math.max(8, Math.min(event.clientX, innerWidth - menuWidth - 8)),
       y: Math.max(8, Math.min(event.clientY, innerHeight - menuHeight - 8)),
@@ -2274,7 +2267,14 @@ function App() {
   };
 
   const previewable = activeTab ? isMarkdownFile(activeTab.name) : false;
-  const showPreview = previewable && previewVisible;
+  const effectivePreviewMode: PreviewMode = previewable ? previewMode : "off";
+  const showPreview = effectivePreviewMode !== "off";
+  const previewModeTooltip =
+    effectivePreviewMode === "off"
+      ? text.previewModeOff
+      : effectivePreviewMode === "split"
+        ? text.previewModeSplit
+        : text.previewModePreviewOnly;
   const visibleRecentPaths = recentPaths.slice(
     0,
     behaviorSettings.recentFilesLimit,
@@ -2767,7 +2767,6 @@ function App() {
                   return;
                 }
                 setActiveTabId(tab.id);
-                setPreviewVisible(isMarkdownFile(tab.name));
               }}
               onAuxClick={(event) => {
                 if (event.button === 1) {
@@ -2964,13 +2963,15 @@ function App() {
           <button
             className={`preview-button ${showPreview ? "is-active" : ""}`}
             disabled={!previewable}
-            onClick={() => setPreviewVisible((visible) => !visible)}
-            data-tooltip={showPreview ? text.hidePreview : text.showPreview}
-            aria-label={
-              showPreview ? text.hideMarkdownPreview : text.showMarkdownPreview
+            onClick={() =>
+              setPreviewMode((current) => nextPreviewMode(current))
             }
+            data-tooltip={previewModeTooltip}
+            aria-label={previewModeTooltip}
           >
-            {showPreview ? (
+            {effectivePreviewMode === "previewOnly" ? (
+              <Square size={17} strokeWidth={1.8} />
+            ) : effectivePreviewMode === "split" ? (
               <Columns2 size={17} strokeWidth={1.8} />
             ) : (
               <EyeOff size={17} strokeWidth={1.8} />
@@ -3021,7 +3022,11 @@ function App() {
       </header>
 
       <main
-        className={`workspace ${showPreview ? "has-preview" : ""} ${isResizing ? "is-resizing" : ""}`}
+        className={`workspace ${
+          effectivePreviewMode === "split" ? "has-preview" : ""
+        } ${
+          effectivePreviewMode === "previewOnly" ? "is-preview-only" : ""
+        } ${isResizing ? "is-resizing" : ""}`}
         ref={workspaceRef}
         style={
           {
@@ -3031,81 +3036,89 @@ function App() {
       >
         {activeTab ? (
           <>
-            <section className="editor-pane" aria-label={text.editor}>
-              <EditorPane
-                key={activeTab.id}
-                ref={editorPaneRef}
-                value={activeTab.content}
-                name={activeTab.name}
-                themeMode={themeMode}
-                wordWrap={editorSettings.wordWrap}
-                tabSize={editorSettings.tabSize}
-                showLineNumbers={editorSettings.lineNumbers}
-                initialCursor={activeTab.cursor}
-                initialScrollTop={activeTab.scrollTop}
-                onChange={(content) =>
-                  updateTabById(activeTab.id, (tab) => ({ ...tab, content }))
-                }
-                onCursorChange={(cursor, line, column) =>
-                  updateTabById(activeTab.id, (tab) => ({
-                    ...tab,
-                    cursor,
-                    line,
-                    column,
-                  }))
-                }
-                onContentClick={(_, line) => syncPreviewToEditorClick(line)}
-                onScrollChange={(scrollTop) =>
-                  updateTabById(activeTab.id, (tab) => ({
-                    ...tab,
-                    scrollTop,
-                  }))
-                }
-                onSave={() => void saveTab(activeTab.id)}
-              />
-            </section>
-            {showPreview ? (
-              <>
-                <div
-                  className="pane-divider"
-                  role="separator"
-                  tabIndex={0}
-                  aria-label={text.resizeEditorPreview}
-                  aria-orientation={compactLayout ? "horizontal" : "vertical"}
-                  aria-valuemin={Math.round(MIN_SPLIT * 100)}
-                  aria-valuemax={Math.round(MAX_SPLIT * 100)}
-                  aria-valuenow={Math.round(splitPercent * 100)}
-                  data-tooltip={text.resizeEditorPreviewHelp}
-                  onPointerDown={startDividerResize}
-                  onPointerMove={moveDivider}
-                  onPointerUp={stopDividerResize}
-                  onPointerCancel={stopDividerResize}
-                  onDoubleClick={() => setSplitPercent(0.5)}
+            {effectivePreviewMode !== "previewOnly" ? (
+              <section
+                className="editor-pane"
+                key="editor-pane"
+                aria-label={text.editor}
+              >
+                <EditorPane
+                  key={activeTab.id}
+                  ref={editorPaneRef}
+                  value={activeTab.content}
+                  name={activeTab.name}
+                  themeMode={themeMode}
+                  wordWrap={editorSettings.wordWrap}
+                  tabSize={editorSettings.tabSize}
+                  showLineNumbers={editorSettings.lineNumbers}
+                  initialCursor={activeTab.cursor}
+                  initialScrollTop={activeTab.scrollTop}
+                  onChange={(content) =>
+                    updateTabById(activeTab.id, (tab) => ({ ...tab, content }))
+                  }
+                  onCursorChange={(cursor, line, column) =>
+                    updateTabById(activeTab.id, (tab) => ({
+                      ...tab,
+                      cursor,
+                      line,
+                      column,
+                    }))
+                  }
+                  onContentClick={(_, line) => syncPreviewToEditorClick(line)}
+                  onScrollChange={(scrollTop) =>
+                    updateTabById(activeTab.id, (tab) => ({
+                      ...tab,
+                      scrollTop,
+                    }))
+                  }
+                  onSave={() => void saveTab(activeTab.id)}
                 />
-                <section
-                  className="preview-pane"
-                  aria-label={text.preview}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setContextMenu(null);
-                  }}
+              </section>
+            ) : null}
+            {effectivePreviewMode === "split" ? (
+              <div
+                className="pane-divider"
+                key="pane-divider"
+                role="separator"
+                tabIndex={0}
+                aria-label={text.resizeEditorPreview}
+                aria-orientation={compactLayout ? "horizontal" : "vertical"}
+                aria-valuemin={Math.round(MIN_SPLIT * 100)}
+                aria-valuemax={Math.round(MAX_SPLIT * 100)}
+                aria-valuenow={Math.round(splitPercent * 100)}
+                data-tooltip={text.resizeEditorPreviewHelp}
+                onPointerDown={startDividerResize}
+                onPointerMove={moveDivider}
+                onPointerUp={stopDividerResize}
+                onPointerCancel={stopDividerResize}
+                onDoubleClick={() => setSplitPercent(0.5)}
+              />
+            ) : null}
+            {showPreview ? (
+              <section
+                className="preview-pane"
+                key="preview-pane"
+                aria-label={text.preview}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setContextMenu(null);
+                }}
+              >
+                <Suspense
+                  fallback={
+                    <div className="preview-loading">{text.loading}</div>
+                  }
                 >
-                  <Suspense
-                    fallback={
-                      <div className="preview-loading">{text.loading}</div>
-                    }
-                  >
-                    <MarkdownPreview
-                      ref={previewRef}
-                      content={activeTab.content}
-                      onSourceLineClick={syncEditorToPreviewClick}
-                      sourcePath={activeTab.path}
-                      themeMode={themeMode}
-                    />
-                  </Suspense>
-                </section>
-              </>
+                  <MarkdownPreview
+                    ref={previewRef}
+                    content={activeTab.content}
+                    onSourceLineClick={syncEditorToPreviewClick}
+                    sourcePath={activeTab.path}
+                    themeMode={themeMode}
+                  />
+                </Suspense>
+              </section>
             ) : null}
           </>
         ) : (

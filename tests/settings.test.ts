@@ -75,3 +75,25 @@ test("settings reject non-object JSON", () => {
   assert.throws(() => parseUserSettings("[]"), /JSON object/);
   assert.throws(() => parseUserSettings("null"), /JSON object/);
 });
+
+test("preview mode defaults to split and migrates legacy previewVisible", () => {
+  assert.equal(parseUserSettings("{}").version, 6);
+  assert.equal(parseUserSettings("{}").previewMode, "split");
+  assert.equal(
+    parseUserSettings(JSON.stringify({ previewMode: "previewOnly" }))
+      .previewMode,
+    "previewOnly",
+  );
+  assert.equal(
+    parseUserSettings(JSON.stringify({ previewVisible: true })).previewMode,
+    "split",
+  );
+  assert.equal(
+    parseUserSettings(JSON.stringify({ previewVisible: false })).previewMode,
+    "off",
+  );
+  assert.equal(
+    parseUserSettings(JSON.stringify({ previewMode: "invalid" })).previewMode,
+    "split",
+  );
+});

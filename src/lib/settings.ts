@@ -8,6 +8,7 @@ import type {
   UserSettings,
   WindowSettings,
 } from "../types";
+import { DEFAULT_PREVIEW_MODE, normalizePreviewMode } from "./previewMode.ts";
 import {
   DEFAULT_RECENT_FILES,
   MAX_RECENT_FILES,
@@ -72,10 +73,10 @@ function record(value: unknown) {
 
 export function createDefaultUserSettings(themeMode: ThemeMode): UserSettings {
   return {
-    version: 5,
+    version: 6,
     uiLanguage: "en",
     themeMode,
-    previewVisible: true,
+    previewMode: DEFAULT_PREVIEW_MODE,
     splitPercent: 0.5,
     zoomLevel: 1,
     editor: { ...DEFAULT_EDITOR_SETTINGS },
@@ -100,10 +101,10 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     behavior.instanceMode === "single" ? "single" : "multi";
 
   return {
-    version: 5,
+    version: 6,
     uiLanguage,
     themeMode,
-    previewVisible: booleanValue(root.previewVisible, true),
+    previewMode: normalizePreviewMode(root.previewMode, root.previewVisible),
     splitPercent: clamp(finiteNumber(root.splitPercent, 0.5), 0.25, 0.75),
     zoomLevel: clamp(finiteNumber(root.zoomLevel, 1), 0.5, 2),
     editor: {
