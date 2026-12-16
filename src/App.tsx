@@ -2895,7 +2895,7 @@ function App() {
         <div
           className="window-drag-region"
           aria-hidden="true"
-          data-tooltip={text.newFile}
+          data-tooltip={text.windowDragHelp}
           onPointerDown={(event) => {
             if (event.button !== 0) {
               return;

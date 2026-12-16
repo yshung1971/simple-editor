@@ -75,9 +75,9 @@ const RESIZE_CHILD_CLASS: &[u16] = &[
 const SUBCLASS_ID: usize = 0x7365_6469_746f_7201;
 const RESIZE_CHILD_SUBCLASS_ID: usize = 0x7365_6469_746f_7202;
 const TITLEBAR_HEIGHT: u32 = 36;
-const BUTTON_WIDTH: u32 = 38;
+const BUTTON_WIDTH: u32 = 31;
 const COMPACT_BREAKPOINT: u32 = 540;
-const COMPACT_BUTTON_WIDTH: u32 = 30;
+const COMPACT_BUTTON_WIDTH: u32 = 27;
 const MAXIMIZE_RIGHT_INDEX: u32 = 1;
 
 const EVENT_MOUSEENTER: &str = "simple-editor://snap/mouseenter";
