@@ -18,6 +18,7 @@ import {
   defaultHighlightStyle,
   foldGutter,
   foldKeymap,
+  HighlightStyle,
   indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
@@ -46,6 +47,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
+import { tags as t } from "@lezer/highlight";
 import {
   forwardRef,
   useEffect,
@@ -59,7 +61,7 @@ import {
 } from "../lib/editorTabs";
 import { languageExtension } from "../lib/languages";
 import { searchMatchLines } from "../lib/search";
-import type { ThemeMode } from "../types";
+import type { EditorTheme, ThemeMode } from "../types";
 import { createEditorSearchPanel } from "./EditorSearchPanel";
 
 export type EditorPaneHandle = {
@@ -84,6 +86,7 @@ type EditorPaneProps = {
   value: string;
   name: string;
   themeMode: ThemeMode;
+  editorTheme: EditorTheme;
   wordWrap: boolean;
   tabSize: number;
   showLineNumbers: boolean;
@@ -95,13 +98,6 @@ type EditorPaneProps = {
   onScrollChange: (scrollTop: number) => void;
   onSave: () => void;
 };
-
-function themeExtensions(themeMode: ThemeMode) {
-  if (themeMode === "dark") {
-    return [oneDark];
-  }
-  return [syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
-}
 
 function lineNumberExtensions(showLineNumbers: boolean) {
   return showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [];
@@ -287,7 +283,78 @@ function executeEditorCommand(view: EditorView, command: EditorCommand) {
   }
 }
 
-function editorTheme(themeMode: ThemeMode) {
+const presetHighlightStyle = HighlightStyle.define([
+  { tag: t.keyword, color: "var(--editor-syntax-keyword)" },
+  {
+    tag: [t.string, t.special(t.string), t.escape, t.regexp, t.inserted],
+    color: "var(--editor-syntax-string)",
+  },
+  {
+    tag: t.comment,
+    color: "var(--editor-syntax-comment)",
+    fontStyle: "italic",
+  },
+  {
+    tag: [t.meta, t.processingInstruction],
+    color: "var(--editor-syntax-comment)",
+  },
+  {
+    tag: [t.number, t.bool, t.atom, t.changed],
+    color: "var(--editor-syntax-number)",
+  },
+  {
+    tag: [t.typeName, t.className, t.namespace],
+    color: "var(--editor-syntax-type)",
+  },
+  {
+    tag: [t.function(t.variableName), t.labelName],
+    color: "var(--editor-syntax-function)",
+  },
+  {
+    tag: [
+      t.propertyName,
+      t.attributeName,
+      t.macroName,
+      t.definition(t.name),
+      t.constant(t.name),
+      t.standard(t.name),
+      t.constant(t.variableName),
+    ],
+    color: "var(--editor-syntax-property)",
+  },
+  {
+    tag: [t.variableName, t.name, t.character],
+    color: "var(--editor-syntax-variable)",
+  },
+  { tag: t.operator, color: "var(--editor-syntax-operator)" },
+  {
+    tag: [t.punctuation, t.bracket],
+    color: "var(--editor-syntax-punctuation)",
+  },
+  {
+    tag: [t.link, t.url],
+    color: "var(--editor-syntax-function)",
+    textDecoration: "underline",
+  },
+  {
+    tag: [
+      t.heading1,
+      t.heading2,
+      t.heading3,
+      t.heading4,
+      t.heading5,
+      t.heading6,
+    ],
+    color: "var(--editor-syntax-title)",
+    fontWeight: "bold",
+  },
+  { tag: t.strong, fontWeight: "bold" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: t.invalid, color: "var(--editor-syntax-invalid)" },
+]);
+
+function editorSurfaceTheme(isDark: boolean) {
   return EditorView.theme(
     {
       "&": {
@@ -351,8 +418,27 @@ function editorTheme(themeMode: ThemeMode) {
         backgroundColor: "var(--search-match-selected)",
       },
     },
-    { dark: themeMode === "dark" },
+    { dark: isDark },
   );
+}
+
+function themeExtensions(themeMode: ThemeMode, editorTheme: EditorTheme) {
+  const isDark = themeMode === "dark";
+  if (editorTheme === "default") {
+    return isDark
+      ? [oneDark, editorSurfaceTheme(true)]
+      : [
+          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+          editorSurfaceTheme(false),
+        ];
+  }
+  if (editorTheme === "one" && isDark) {
+    return [oneDark, editorSurfaceTheme(true)];
+  }
+  return [
+    syntaxHighlighting(presetHighlightStyle, { fallback: true }),
+    editorSurfaceTheme(isDark),
+  ];
 }
 
 function EditorPaneComponent(
@@ -360,6 +446,7 @@ function EditorPaneComponent(
     value,
     name,
     themeMode,
+    editorTheme,
     wordWrap,
     tabSize,
     showLineNumbers,
@@ -490,8 +577,7 @@ function EditorPaneComponent(
           wordWrap ? EditorView.lineWrapping : [],
         ]),
         languageCompartment.current.of(languageExtension(name)),
-        themeCompartment.current.of(themeExtensions(themeMode)),
-        editorTheme(themeMode),
+        themeCompartment.current.of(themeExtensions(themeMode, editorTheme)),
         EditorView.domEventHandlers({
           mousedown(event, view) {
             if (event.button !== 0) {
@@ -639,9 +725,11 @@ function EditorPaneComponent(
       return;
     }
     view.dispatch({
-      effects: themeCompartment.current.reconfigure(themeExtensions(themeMode)),
+      effects: themeCompartment.current.reconfigure(
+        themeExtensions(themeMode, editorTheme),
+      ),
     });
-  }, [themeMode]);
+  }, [editorTheme, themeMode]);
 
   useEffect(() => {
     const view = viewRef.current;

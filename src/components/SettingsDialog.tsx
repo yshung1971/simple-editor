@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   FileJson2,
   LayoutPanelTop,
   Minus,
@@ -14,7 +15,9 @@ import { normalizeUserSettings } from "../lib/settings.ts";
 import type {
   BehaviorSettings,
   EditorSettings,
+  EditorTheme,
   PreviewSettings,
+  PreviewTheme,
   UiLanguage,
   UserSettings,
 } from "../types";
@@ -25,6 +28,7 @@ type SettingsDialogProps = {
   settings: UserSettings;
   language: UiLanguage;
   onClose: () => void;
+  onApply: (settings: UserSettings) => Promise<boolean>;
   onSave: (settings: UserSettings) => Promise<boolean>;
   onOpenAdvanced: () => void;
 };
@@ -40,16 +44,30 @@ const COPY = {
     generalTitle: "General",
     generalDescription: "Appearance, language, workspace layout, and history.",
     editorTitle: "Editor",
-    editorDescription: "Typography and editing behavior for the source editor.",
+    editorDescription:
+      "Color family, typography, and editing behavior for the source editor.",
     previewTitle: "Preview",
-    previewDescription: "Reading layout and typography for Markdown preview.",
+    previewDescription:
+      "Color family, reading layout, and typography for Markdown preview.",
     behaviorTitle: "Behavior",
     behaviorDescription: "Startup, window, and close behavior.",
     appearance: "Appearance",
-    theme: "Theme",
-    themeDescription: "Switch the entire application between light and dark.",
+    theme: "Interface theme",
+    themeDescription:
+      "Switch the application, preview, and paired editor variants between light and dark.",
     dark: "Dark",
     light: "Light",
+    editorTheme: "Editor theme",
+    editorThemeDescription:
+      "Choose an editor color family. The File menu light/dark theme selects its matching variant.",
+    previewTheme: "Preview theme",
+    previewThemeDescription:
+      "Choose a Markdown preview color family. The File menu light/dark theme selects its matching variant.",
+    themeDefault: "Default (follow File menu theme)",
+    themeOne: "One",
+    themeGithub: "GitHub",
+    themeNord: "Nord",
+    themeZed: "Zed",
     language: "Interface language",
     languageDescription: "Language used by menus, dialogs, and status text.",
     zoom: "Interface zoom",
@@ -88,6 +106,8 @@ const COPY = {
     restartNote: "Instance mode takes effect after a full restart.",
     advanced: "Open settings.json",
     cancel: "Cancel",
+    apply: "Apply",
+    applied: "Applied",
     save: "Save changes",
     saving: "Saving...",
     close: "Close settings",
@@ -104,16 +124,28 @@ const COPY = {
     generalTitle: "一般設定",
     generalDescription: "外觀、語言、工作區比例與最近開啟紀錄。",
     editorTitle: "編輯器",
-    editorDescription: "原始碼編輯器的字型與編輯行為。",
+    editorDescription: "原始碼編輯器的配色、字型與編輯行為。",
     previewTitle: "預覽",
-    previewDescription: "Markdown 預覽的閱讀版面與字型。",
+    previewDescription: "Markdown 預覽的配色、閱讀版面與字型。",
     behaviorTitle: "行為",
     behaviorDescription: "啟動、視窗與關閉行為。",
     appearance: "外觀",
-    theme: "主題",
-    themeDescription: "在淺色與深色介面之間切換。",
+    theme: "介面主題",
+    themeDescription:
+      "在淺色與深色之間切換應用程式、preview 與配對的 editor 版本。",
     dark: "深色",
     light: "淺色",
+    editorTheme: "編輯器主題",
+    editorThemeDescription:
+      "選擇編輯器配色家族；File 選單的淺色／深色主題會切換對應版本。",
+    previewTheme: "預覽主題",
+    previewThemeDescription:
+      "選擇 Markdown 預覽配色家族；File 選單的淺色／深色主題會切換對應版本。",
+    themeDefault: "預設（跟隨 File 選單主題）",
+    themeOne: "One",
+    themeGithub: "GitHub",
+    themeNord: "Nord",
+    themeZed: "Zed",
     language: "介面語言",
     languageDescription: "選單、對話框與狀態列使用的語言。",
     zoom: "介面縮放",
@@ -150,6 +182,8 @@ const COPY = {
     restartNote: "執行個體模式需完全重新啟動後生效。",
     advanced: "開啟 settings.json",
     cancel: "取消",
+    apply: "套用",
+    applied: "已套用",
     save: "儲存變更",
     saving: "儲存中...",
     close: "關閉設定",
@@ -264,7 +298,7 @@ function NumberField({
           inputMode="decimal"
           min={minimum}
           max={maximum}
-          step={step}
+          step="any"
           value={value}
           aria-labelledby={labelId}
           onChange={(event) => {
@@ -299,6 +333,43 @@ function NumberField({
   );
 }
 
+function SelectField<T extends string>({
+  label,
+  description,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  value: T;
+  options: Array<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+}) {
+  const selectId = useId();
+
+  return (
+    <div className="settings-field settings-field-wide">
+      <label htmlFor={selectId}>{label}</label>
+      <small>{description}</small>
+      <span className="settings-select-control">
+        <select
+          id={selectId}
+          value={value}
+          onChange={(event) => onChange(event.target.value as T)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={15} aria-hidden="true" />
+      </span>
+    </div>
+  );
+}
+
 function SectionHeading({
   title,
   description,
@@ -318,6 +389,7 @@ export function SettingsDialog({
   settings,
   language,
   onClose,
+  onApply,
   onSave,
   onOpenAdvanced,
 }: SettingsDialogProps) {
@@ -325,7 +397,10 @@ export function SettingsDialog({
   const [draft, setDraft] = useState(() => normalizeUserSettings(settings));
   const [activeSection, setActiveSection] =
     useState<SettingsSection>("general");
-  const [saving, setSaving] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"apply" | "save" | null>(
+    null,
+  );
+  const [applied, setApplied] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -340,6 +415,10 @@ export function SettingsDialog({
     window.addEventListener("keydown", closeOnEscape, true);
     return () => window.removeEventListener("keydown", closeOnEscape, true);
   }, [onClose]);
+
+  useEffect(() => {
+    setApplied(false);
+  }, [draft]);
 
   const updateEditor = (patch: Partial<EditorSettings>) => {
     setDraft((current) => ({
@@ -362,10 +441,26 @@ export function SettingsDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setSaving(true);
+    if (pendingAction) {
+      return;
+    }
+    setPendingAction("save");
     const saved = await onSave(normalizeUserSettings(draft));
     if (!saved) {
-      setSaving(false);
+      setPendingAction(null);
+    }
+  };
+
+  const applyChanges = async () => {
+    if (pendingAction) {
+      return;
+    }
+    setApplied(false);
+    setPendingAction("apply");
+    const saved = await onApply(normalizeUserSettings(draft));
+    setPendingAction(null);
+    if (saved) {
+      setApplied(true);
     }
   };
 
@@ -548,6 +643,18 @@ export function SettingsDialog({
                   description={copy.editorDescription}
                 />
                 <div className="settings-control-grid">
+                  <SelectField<EditorTheme>
+                    label={copy.editorTheme}
+                    description={copy.editorThemeDescription}
+                    value={draft.editor.theme}
+                    options={[
+                      { value: "default", label: copy.themeDefault },
+                      { value: "one", label: copy.themeOne },
+                      { value: "github", label: copy.themeGithub },
+                      { value: "nord", label: copy.themeNord },
+                    ]}
+                    onChange={(theme) => updateEditor({ theme })}
+                  />
                   <label className="settings-field settings-field-wide">
                     <span>{copy.fontFamily}</span>
                     <input
@@ -613,6 +720,16 @@ export function SettingsDialog({
                   description={copy.previewDescription}
                 />
                 <div className="settings-control-grid">
+                  <SelectField<PreviewTheme>
+                    label={copy.previewTheme}
+                    description={copy.previewThemeDescription}
+                    value={draft.preview.theme}
+                    options={[
+                      { value: "default", label: copy.themeDefault },
+                      { value: "zed", label: copy.themeZed },
+                    ]}
+                    onChange={(theme) => updatePreview({ theme })}
+                  />
                   <label className="settings-field settings-field-wide">
                     <span>{copy.fontFamily}</span>
                     <input
@@ -743,9 +860,28 @@ export function SettingsDialog({
             >
               {copy.cancel}
             </button>
-            <button className="primary-button" type="submit" disabled={saving}>
+            <button
+              className={`secondary-button settings-apply-button ${
+                applied ? "is-applied" : ""
+              }`}
+              type="button"
+              disabled={pendingAction !== null}
+              onClick={() => void applyChanges()}
+            >
+              {applied ? <Check size={15} /> : null}
+              {pendingAction === "apply"
+                ? copy.saving
+                : applied
+                  ? copy.applied
+                  : copy.apply}
+            </button>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={pendingAction !== null}
+            >
               <Check size={15} />
-              {saving ? copy.saving : copy.save}
+              {pendingAction === "save" ? copy.saving : copy.save}
             </button>
           </div>
         </footer>

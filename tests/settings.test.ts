@@ -13,6 +13,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
       splitPercent: 9,
       zoomLevel: -1,
       editor: {
+        theme: "invalid",
         fontSize: 999,
         tabSize: 0,
         wordWrap: "yes",
@@ -28,6 +29,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
   assert.equal(settings.uiLanguage, "en");
   assert.equal(settings.splitPercent, 0.75);
   assert.equal(settings.zoomLevel, 0.5);
+  assert.equal(settings.editor.theme, "default");
   assert.equal(settings.editor.fontSize, 32);
   assert.equal(settings.editor.tabSize, 1);
   assert.equal(settings.editor.wordWrap, false);
@@ -77,7 +79,7 @@ test("settings reject non-object JSON", () => {
 });
 
 test("preview mode defaults to split and migrates legacy previewVisible", () => {
-  assert.equal(parseUserSettings("{}").version, 6);
+  assert.equal(parseUserSettings("{}").version, 8);
   assert.equal(parseUserSettings("{}").previewMode, "split");
   assert.equal(
     parseUserSettings(JSON.stringify({ previewMode: "previewOnly" }))
@@ -95,5 +97,46 @@ test("preview mode defaults to split and migrates legacy previewVisible", () => 
   assert.equal(
     parseUserSettings(JSON.stringify({ previewMode: "invalid" })).previewMode,
     "split",
+  );
+});
+
+test("preview theme defaults to default, accepts zed, and survives serialization", () => {
+  assert.equal(parseUserSettings("{}").preview.theme, "default");
+  assert.equal(
+    parseUserSettings(JSON.stringify({ preview: { theme: "zed" } })).preview
+      .theme,
+    "zed",
+  );
+  assert.equal(
+    parseUserSettings(JSON.stringify({ preview: { theme: "invalid" } })).preview
+      .theme,
+    "default",
+  );
+
+  const settings = parseUserSettings(
+    JSON.stringify({ preview: { theme: "zed" } }),
+  );
+  assert.equal(
+    parseUserSettings(serializeUserSettings(settings)).preview.theme,
+    "zed",
+  );
+});
+
+test("editor theme defaults to default, accepts presets, and survives serialization", () => {
+  assert.equal(parseUserSettings("{}").editor.theme, "default");
+
+  for (const theme of ["one", "github", "nord"]) {
+    const settings = parseUserSettings(JSON.stringify({ editor: { theme } }));
+    assert.equal(settings.editor.theme, theme);
+    assert.equal(
+      parseUserSettings(serializeUserSettings(settings)).editor.theme,
+      theme,
+    );
+  }
+
+  assert.equal(
+    parseUserSettings(JSON.stringify({ editor: { theme: "unknown" } })).editor
+      .theme,
+    "default",
   );
 });

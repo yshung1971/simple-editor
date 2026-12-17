@@ -1,7 +1,9 @@
 import type {
   BehaviorSettings,
   EditorSettings,
+  EditorTheme,
   InstanceMode,
+  PreviewTheme,
   PreviewSettings,
   ThemeMode,
   UiLanguage,
@@ -16,6 +18,7 @@ import {
 } from "./recentFiles.ts";
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
+  theme: "default",
   fontFamily: "Cascadia Code",
   fontSize: 14.5,
   lineHeight: 1.65,
@@ -25,6 +28,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
 };
 
 export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
+  theme: "default",
   fontFamily: "Charter, Georgia, serif",
   fontSize: 16,
   maxWidth: 780,
@@ -71,9 +75,19 @@ function record(value: unknown) {
     : {};
 }
 
+function editorTheme(value: unknown): EditorTheme {
+  return value === "one" || value === "github" || value === "nord"
+    ? value
+    : "default";
+}
+
+function previewTheme(value: unknown): PreviewTheme {
+  return value === "zed" ? "zed" : "default";
+}
+
 export function createDefaultUserSettings(themeMode: ThemeMode): UserSettings {
   return {
-    version: 6,
+    version: 8,
     uiLanguage: "en",
     themeMode,
     previewMode: DEFAULT_PREVIEW_MODE,
@@ -101,13 +115,14 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     behavior.instanceMode === "single" ? "single" : "multi";
 
   return {
-    version: 6,
+    version: 8,
     uiLanguage,
     themeMode,
     previewMode: normalizePreviewMode(root.previewMode, root.previewVisible),
     splitPercent: clamp(finiteNumber(root.splitPercent, 0.5), 0.25, 0.75),
     zoomLevel: clamp(finiteNumber(root.zoomLevel, 1), 0.5, 2),
     editor: {
+      theme: editorTheme(editor.theme),
       fontFamily: fontFamily(
         editor.fontFamily,
         DEFAULT_EDITOR_SETTINGS.fontFamily,
@@ -136,6 +151,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
       ),
     },
     preview: {
+      theme: previewTheme(preview.theme),
       fontFamily: fontFamily(
         preview.fontFamily,
         DEFAULT_PREVIEW_SETTINGS.fontFamily,

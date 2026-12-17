@@ -14,21 +14,22 @@ C:\Users\<user>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 
 Open **Menu > Tools > Settings** or press `Ctrl+,` to use the GUI Settings
 dialog. Choose **Open settings.json** in the dialog for direct JSON editing.
-Saving GUI changes writes the active settings file and applies most settings
-immediately. Some settings, such as `behavior.instanceMode`, are read only when
-a new process starts.
+**Apply** writes the active settings file and applies most settings immediately
+without closing the dialog; **Save changes** saves and closes it. Some settings,
+such as `behavior.instanceMode`, are read only when a new process starts.
 
-## Version 6 Example
+## Version 8 Example
 
 ```json
 {
-  "version": 6,
+  "version": 8,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
   "previewMode": "split",
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
+    "theme": "default",
     "fontFamily": "Cascadia Code, Consolas, monospace",
     "fontSize": 14.5,
     "lineHeight": 1.65,
@@ -37,6 +38,7 @@ a new process starts.
     "lineNumbers": true
   },
   "preview": {
+    "theme": "default",
     "fontFamily": "Charter, Georgia, serif",
     "fontSize": 16,
     "maxWidth": 780,
@@ -67,7 +69,7 @@ a new process starts.
 - Font-family values are trimmed and limited to 240 characters.
 - Empty or invalid font-family values use the built-in default.
 - Unknown fields are ignored when the settings are normalized and saved.
-- `version` is always normalized to `6`.
+- `version` is always normalized to `8`.
 - Legacy `previewVisible` is migrated when `previewMode` is absent:
   `true` becomes `"split"` and `false` becomes `"off"`.
 
@@ -75,7 +77,7 @@ a new process starts.
 
 | Parameter | Available values | Default | Description |
 | --- | --- | --- | --- |
-| `version` | `6` | `6` | Settings schema version. Older or unknown input is normalized to `6`. |
+| `version` | `8` | `8` | Settings schema version. Older or unknown input is normalized to `8`. |
 | `uiLanguage` | `"en"`, `"zh-TW"` | `"en"` | UI language. Invalid values fall back to English. |
 | `themeMode` | `"light"`, `"dark"` | System theme on first run; `"dark"` for invalid input | Light or dark appearance. |
 | `previewMode` | `"off"`, `"split"`, `"previewOnly"` | `"split"` | Markdown preview mode: editor only, editor plus preview, or preview only. The preview button in the tab bar cycles these modes. Non-Markdown files always use the editor. |
@@ -86,6 +88,7 @@ a new process starts.
 
 | Parameter | Available values | Default | Description |
 | --- | --- | --- | --- |
+| `editor.theme` | `"default"`, `"one"`, `"github"`, `"nord"` | `"default"` | Editor color family. Every family has light and dark variants selected by the application `themeMode`; `default` uses the built-in appearance. Presets affect only the editor pane. It can also be selected from the Editor tab in GUI Settings. |
 | `editor.fontFamily` | CSS font-family string | `"Cascadia Code"` | Editor font or font stack. |
 | `editor.fontSize` | `10` to `32` | `14.5` | Editor font size in CSS pixels. |
 | `editor.lineHeight` | `1.1` to `2.4` | `1.65` | Unitless line-height multiplier. |
@@ -97,6 +100,7 @@ a new process starts.
 
 | Parameter | Available values | Default | Description |
 | --- | --- | --- | --- |
+| `preview.theme` | `"default"`, `"zed"` | `"default"` | Markdown preview color palette. `"zed"` applies a Zed-inspired palette to the preview only. It can also be selected from the Preview tab in GUI Settings. |
 | `preview.fontFamily` | CSS font-family string | `"Charter, Georgia, serif"` | Markdown preview font or font stack. |
 | `preview.fontSize` | `10` to `32` | `16` | Markdown preview font size in CSS pixels. |
 | `preview.maxWidth` | `420` to `1600` | `780` | Maximum Markdown content width in CSS pixels. |

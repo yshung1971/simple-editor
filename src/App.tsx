@@ -302,7 +302,7 @@ function App() {
   const text = appText(uiLanguage);
   const currentSettings = useMemo<UserSettings>(
     () => ({
-      version: 6,
+      version: 8,
       uiLanguage,
       themeMode,
       previewMode,
@@ -1332,7 +1332,7 @@ function App() {
   }, [openSettingsFile]);
 
   const saveGuiSettings = useCallback(
-    async (settings: UserSettings) => {
+    async (settings: UserSettings, closeAfterSave = true) => {
       if (settingsTabDirty) {
         showError(
           "Save or close the edited settings.json tab before applying GUI settings.",
@@ -1357,7 +1357,9 @@ function App() {
           ),
         );
       }
-      setSettingsOpen(false);
+      if (closeAfterSave) {
+        setSettingsOpen(false);
+      }
       return true;
     },
     [
@@ -1367,6 +1369,14 @@ function App() {
       settingsTabDirty,
       showError,
     ],
+  );
+  const saveGuiSettingsAndClose = useCallback(
+    (settings: UserSettings) => saveGuiSettings(settings, true),
+    [saveGuiSettings],
+  );
+  const applyGuiSettings = useCallback(
+    (settings: UserSettings) => saveGuiSettings(settings, false),
+    [saveGuiSettings],
   );
 
   const saveTab = useCallback(
@@ -2340,6 +2350,7 @@ function App() {
   return (
     <div
       className={`app-shell ${draggedTabId ? "is-tab-dragging" : ""}`}
+      data-preview-theme={previewSettings.theme}
       style={
         {
           "--editor-font-family": editorSettings.fontFamily,
@@ -3041,6 +3052,7 @@ function App() {
                 className="editor-pane"
                 key="editor-pane"
                 aria-label={text.editor}
+                data-editor-theme={editorSettings.theme}
               >
                 <EditorPane
                   key={activeTab.id}
@@ -3048,6 +3060,7 @@ function App() {
                   value={activeTab.content}
                   name={activeTab.name}
                   themeMode={themeMode}
+                  editorTheme={editorSettings.theme}
                   wordWrap={editorSettings.wordWrap}
                   tabSize={editorSettings.tabSize}
                   showLineNumbers={editorSettings.lineNumbers}
@@ -3353,7 +3366,8 @@ function App() {
           settings={currentSettings}
           language={uiLanguage}
           onClose={() => setSettingsOpen(false)}
-          onSave={saveGuiSettings}
+          onApply={applyGuiSettings}
+          onSave={saveGuiSettingsAndClose}
           onOpenAdvanced={openAdvancedSettings}
         />
       ) : null}

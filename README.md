@@ -294,20 +294,22 @@ C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 3. 或使用 `Ctrl+,`。
 4. GUI Settings 左下角可選擇 **Open settings.json** 進入進階 JSON 模式。
 
-在 GUI Settings 按下 **Save changes** 後，設定會寫入 `settings.json`，大多數
-UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個分類。
+在 GUI Settings 按下 **Apply** 後，設定會寫入 `settings.json`、立即套用並保持
+dialog 開啟；按下 **Save changes** 則儲存後關閉。大多數 UI 設定會立即套用。
+GUI 提供一般、編輯器、預覽與行為四個分類。
 
 #### 完整預設內容
 
 ```json
 {
-  "version": 6,
+  "version": 8,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
   "previewMode": "split",
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
+    "theme": "default",
     "fontFamily": "Cascadia Code",
     "fontSize": 14.5,
     "lineHeight": 1.65,
@@ -316,6 +318,7 @@ UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個�
     "lineNumbers": true
   },
   "preview": {
+    "theme": "default",
     "fontFamily": "Charter, Georgia, serif",
     "fontSize": 16,
     "maxWidth": 780,
@@ -340,7 +343,7 @@ UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個�
 
 | 欄位             | Available values    | 預設         | 說明                                         |
 | ---------------- | ------------------- | ------------ | -------------------------------------------- |
-| `version`        | `6`                 | `6`          | Settings schema 版本；舊值會正規化為 `6`     |
+| `version`        | `8`                 | `8`          | Settings schema 版本；舊值會正規化為 `8`     |
 | `uiLanguage`     | `"en"`、`"zh-TW"`   | `"en"`       | English／繁體中文 UI                         |
 | `themeMode`      | `"light"`、`"dark"` | 首次跟隨系統 | Light／dark theme                            |
 | `previewMode`    | `"off"`、`"split"`、`"previewOnly"` | `"split"` | Markdown 預覽模式：不預覽、原始檔＋預覽、僅預覽；工具列預覽按鈕會依序切換 |
@@ -351,6 +354,7 @@ UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個�
 
 | 欄位                 | Available values     | 預設              | 說明                         |
 | -------------------- | -------------------- | ----------------- | ---------------------------- |
+| `editor.theme`       | `"default"`、`"one"`、`"github"`、`"nord"` | `"default"` | Editor 配色 family；每個 family 都有 light／dark 版本，由整體 `themeMode` 同步選擇；可在 GUI Settings 的 Editor 分頁下拉選單設定 |
 | `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code"` | Editor 字型或字型堆疊        |
 | `editor.fontSize`    | `10`–`32`            | `14.5`            | Editor 字級，單位為 CSS px   |
 | `editor.lineHeight`  | `1.1`–`2.4`          | `1.65`            | 無單位行高倍率               |
@@ -362,6 +366,7 @@ UI 設定會立即套用。GUI 提供一般、編輯器、預覽與行為四個�
 
 | 欄位                    | Available values     | 預設                        | 說明                         |
 | ----------------------- | -------------------- | --------------------------- | ---------------------------- |
+| `preview.theme`         | `"default"`、`"zed"` | `"default"`                 | Markdown preview 配色；`"zed"` 只套用 Zed 風格於 preview，可在 GUI Settings 的 Preview 分頁下拉選單設定 |
 | `preview.fontFamily`    | CSS font-family 字串 | `"Charter, Georgia, serif"` | Markdown preview 字型        |
 | `preview.fontSize`      | `10`–`32`            | `16`                        | 一般 preview 字級            |
 | `preview.maxWidth`      | `420`–`1600`         | `780`                       | Markdown 內容最大寬度        |
@@ -402,7 +407,7 @@ session，不會寫入 `settings.json`。
 - `tabSize`、`window.width`、`window.height` 會四捨五入為整數。
 - Font-family 會 trim，最長保留 240 字元。
 - 未知欄位會在下次儲存時被忽略。
-- `version` 會一律寫回 `6`。
+- `version` 會一律寫回 `8`。
 - 舊版 `previewVisible` 會遷移：`true` → `"split"`、`false` → `"off"`。
 
 更完整的英文版本請見 [docs/SETTINGS.md](docs/SETTINGS.md)。

@@ -2,6 +2,8 @@ export type ThemeMode = "light" | "dark";
 export type UiLanguage = "en" | "zh-TW";
 export type InstanceMode = "single" | "multi";
 export type PreviewMode = "off" | "split" | "previewOnly";
+export type PreviewTheme = "default" | "zed";
+export type EditorTheme = "default" | "one" | "github" | "nord";
 
 export type EditorTab = {
   id: string;
@@ -30,6 +32,7 @@ export type WorkspaceSnapshot = {
 };
 
 export type EditorSettings = {
+  theme: EditorTheme;
   fontFamily: string;
   fontSize: number;
   lineHeight: number;
@@ -39,6 +42,7 @@ export type EditorSettings = {
 };
 
 export type PreviewSettings = {
+  theme: PreviewTheme;
   fontFamily: string;
   fontSize: number;
   maxWidth: number;
@@ -60,7 +64,7 @@ export type WindowSettings = {
 };
 
 export type UserSettings = {
-  version: 6;
+  version: 8;
   uiLanguage: UiLanguage;
   themeMode: ThemeMode;
   previewMode: PreviewMode;
