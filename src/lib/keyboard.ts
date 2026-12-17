@@ -6,6 +6,7 @@ export type KeyLike = {
   altKey?: boolean;
   shiftKey?: boolean;
   isComposing?: boolean;
+  keyCode?: number;
 };
 
 export type CommandCategory =
@@ -48,7 +49,7 @@ function normalizedKey(event: KeyLike) {
 }
 
 export function normalizeShortcut(event: KeyLike) {
-  if (event.isComposing) {
+  if (event.isComposing || event.keyCode === 229) {
     return null;
   }
   const hasModifier = Boolean(

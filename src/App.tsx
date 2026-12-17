@@ -224,6 +224,7 @@ function App() {
   const editorPaneRef = useRef<EditorPaneHandle>(null);
   const previewRef = useRef<MarkdownPreviewHandle>(null);
   const tabStripRef = useRef<HTMLElement>(null);
+  const preserveTabFocusOnEditorMountRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -1050,6 +1051,10 @@ function App() {
   useLayoutEffect(() => {
     revealActiveTab();
   }, [revealActiveTab, tabs.length]);
+
+  useLayoutEffect(() => {
+    preserveTabFocusOnEditorMountRef.current = false;
+  }, [activeTabId]);
 
   useEffect(() => {
     if (!ready) {
@@ -1888,7 +1893,9 @@ function App() {
     if (currentTabs.length === 0) {
       return;
     }
-    const fromTabStrip = tabStripRef.current?.contains(document.activeElement);
+    const fromTabStrip = Boolean(
+      tabStripRef.current?.contains(document.activeElement),
+    );
     const currentIndex = currentTabs.findIndex(
       (tab) => tab.id === activeTabIdRef.current,
     );
@@ -1897,6 +1904,8 @@ function App() {
         ? 0
         : (currentIndex + direction + currentTabs.length) % currentTabs.length;
     const nextId = currentTabs[nextIndex].id;
+    preserveTabFocusOnEditorMountRef.current =
+      fromTabStrip && nextId !== activeTabIdRef.current;
     setActiveTabId(nextId);
     if (fromTabStrip) {
       window.requestAnimationFrame(() => {
@@ -1912,27 +1921,31 @@ function App() {
     }
   }, []);
 
-  const selectTabByIndex = useCallback((index: number) => {
-    const currentTabs = tabsRef.current;
-    const tab = currentTabs[index];
-    if (!tab) {
-      return;
-    }
-    const fromTabStrip = tabStripRef.current?.contains(document.activeElement);
-    setActiveTabId(tab.id);
-    if (fromTabStrip) {
-      window.requestAnimationFrame(() => {
-        const target = tabStripRef.current
-          ? Array.from(
-              tabStripRef.current.querySelectorAll<HTMLElement>(
-                "[data-tab-id]",
-              ),
-            ).find((element) => element.dataset.tabId === tab.id)
-          : null;
-        target?.focus();
-      });
-    }
-  }, []);
+  const selectTabByIndex = useCallback(
+    (index: number, keepTabStripFocus = false) => {
+      const currentTabs = tabsRef.current;
+      const tab = currentTabs[index];
+      if (!tab) {
+        return;
+      }
+      preserveTabFocusOnEditorMountRef.current =
+        keepTabStripFocus && tab.id !== activeTabIdRef.current;
+      setActiveTabId(tab.id);
+      if (keepTabStripFocus) {
+        window.requestAnimationFrame(() => {
+          const target = tabStripRef.current
+            ? Array.from(
+                tabStripRef.current.querySelectorAll<HTMLElement>(
+                  "[data-tab-id]",
+                ),
+              ).find((element) => element.dataset.tabId === tab.id)
+            : null;
+          target?.focus();
+        });
+      }
+    },
+    [],
+  );
 
   const moveActiveTab = useCallback((direction: -1 | 1) => {
     setTabs((current) => {
@@ -2005,12 +2018,26 @@ function App() {
     setRenameDraft("");
   }, []);
 
+  const restoreTabFocus = useCallback((tabId: string) => {
+    window.requestAnimationFrame(() => {
+      const target = tabStripRef.current
+        ? Array.from(
+            tabStripRef.current.querySelectorAll<HTMLElement>("[data-tab-id]"),
+          ).find((element) => element.dataset.tabId === tabId)
+        : null;
+      target?.focus();
+    });
+  }, []);
+
   const commitTabRename = useCallback(
     async (tabId: string, restoreFocus = false) => {
       const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
       const nextName = renameDraft.trim();
       if (!tab || !nextName || nextName === tab.name) {
         cancelTabRename();
+        if (restoreFocus) {
+          restoreTabFocus(tabId);
+        }
         return;
       }
       if (nextName === "." || nextName === ".." || /[\\/]/.test(nextName)) {
@@ -2040,22 +2067,19 @@ function App() {
         }
         cancelTabRename();
         if (restoreFocus) {
-          window.requestAnimationFrame(() => {
-            const target = tabStripRef.current
-              ? Array.from(
-                  tabStripRef.current.querySelectorAll<HTMLElement>(
-                    "[data-tab-id]",
-                  ),
-                ).find((element) => element.dataset.tabId === tabId)
-              : null;
-            target?.focus();
-          });
+          restoreTabFocus(tabId);
         }
       } catch (error) {
         showError(`Could not rename ${tab.name}: ${String(error)}`);
       }
     },
-    [cancelTabRename, renameDraft, settingsFilePath, showError],
+    [
+      cancelTabRename,
+      renameDraft,
+      restoreTabFocus,
+      settingsFilePath,
+      showError,
+    ],
   );
 
   const changeZoom = useCallback((delta: number) => {
@@ -2408,6 +2432,9 @@ function App() {
     setAppSubmenu(null);
     setMenuOpen(false);
     window.requestAnimationFrame(() => {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
       const active = document.activeElement;
       if (
         !active ||
@@ -2986,7 +3013,7 @@ function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (blockingOverlayOpen || event.isComposing) {
+      if (blockingOverlayOpen || event.isComposing || event.keyCode === 229) {
         return;
       }
       const target = event.target;
@@ -3055,7 +3082,7 @@ function App() {
   }, [appCommands, blockingOverlayOpen, selectTabByIndex]);
 
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
       return;
     }
     const active =
@@ -3150,7 +3177,12 @@ function App() {
     event: React.KeyboardEvent<HTMLDivElement>,
     tabIndex: number,
   ) => {
-    if (event.nativeEvent.isComposing) {
+    if (
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229 ||
+      (event.target instanceof Element &&
+        event.target.closest(".tab-rename-input"))
+    ) {
       return;
     }
     if (event.key === "F2") {
@@ -3187,13 +3219,13 @@ function App() {
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       event.stopPropagation();
-      selectTabByIndex(tabIndex);
+      selectTabByIndex(tabIndex, true);
       return;
     }
     if (nextIndex !== null) {
       event.preventDefault();
       event.stopPropagation();
-      selectTabByIndex(nextIndex);
+      selectTabByIndex(nextIndex, true);
     }
   };
 
@@ -3551,7 +3583,6 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
-                      aria-keyshortcuts="Control+Comma"
                       onClick={() => {
                         closeApplicationMenu();
                         toggleThemeMode();
@@ -3568,6 +3599,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Control+Comma"
                       onClick={() => {
                         closeApplicationMenu();
                         setSettingsOpen(true);
@@ -3624,6 +3656,8 @@ function App() {
 
         <nav
           className="tab-strip"
+          role="tablist"
+          aria-orientation="horizontal"
           aria-label={text.openFiles}
           ref={tabStripRef}
           onScroll={updateTabScrollState}
@@ -3672,7 +3706,12 @@ function App() {
                   event.stopPropagation();
                   return;
                 }
+                const wasActive = tab.id === activeTabIdRef.current;
+                preserveTabFocusOnEditorMountRef.current = false;
                 setActiveTabId(tab.id);
+                if (wasActive) {
+                  editorPaneRef.current?.focus();
+                }
               }}
               onAuxClick={(event) => {
                 if (event.button === 1) {
@@ -3708,18 +3747,7 @@ function App() {
                       event.preventDefault();
                       event.stopPropagation();
                       cancelTabRename();
-                      window.requestAnimationFrame(() => {
-                        const target = tabStripRef.current
-                          ? Array.from(
-                              tabStripRef.current.querySelectorAll<HTMLElement>(
-                                "[data-tab-id]",
-                              ),
-                            ).find(
-                              (element) => element.dataset.tabId === tab.id,
-                            )
-                          : null;
-                        target?.focus();
-                      });
+                      restoreTabFocus(tab.id);
                     }
                   }}
                 />
@@ -3745,6 +3773,19 @@ function App() {
                 onClick={(event) => {
                   event.stopPropagation();
                   closeTab(tab.id);
+                  window.requestAnimationFrame(() => {
+                    if (
+                      document.querySelector(
+                        '[role="dialog"][aria-modal="true"]',
+                      )
+                    ) {
+                      return;
+                    }
+                    const active = document.activeElement;
+                    if (!active || active === document.body) {
+                      focusPrimaryRef.current();
+                    }
+                  });
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -3987,9 +4028,7 @@ function App() {
                   tabSize={editorSettings.tabSize}
                   showLineNumbers={editorSettings.lineNumbers}
                   vimMode={editorSettings.vimMode}
-                  autoFocus={
-                    !tabStripRef.current?.contains(document.activeElement)
-                  }
+                  autoFocus={!preserveTabFocusOnEditorMountRef.current}
                   onVimModeChange={setVimModeLabel}
                   actions={{
                     save: saveActiveTab,
@@ -4176,6 +4215,12 @@ function App() {
               aria-label={text.searchOpenTabs}
               onChange={(event) => setTabListQuery(event.target.value)}
               onKeyDown={(event) => {
+                if (
+                  event.nativeEvent.isComposing ||
+                  event.nativeEvent.keyCode === 229
+                ) {
+                  return;
+                }
                 if (event.key === "Enter" && filteredTabList[0]) {
                   event.preventDefault();
                   selectTabFromList(filteredTabList[0].id);

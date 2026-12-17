@@ -478,6 +478,9 @@ export function SettingsDialog({
     event: ReactKeyboardEvent<HTMLButtonElement>,
     section: SettingsSection,
   ) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      return;
+    }
     const index = sections.indexOf(section);
     let nextIndex: number | null = null;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {

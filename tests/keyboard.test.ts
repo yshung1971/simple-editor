@@ -44,6 +44,15 @@ test("keyboard shortcuts normalize modifiers and physical letter keys", () => {
     }),
     null,
   );
+  assert.equal(
+    normalizeShortcut({
+      key: "Process",
+      code: "KeyW",
+      ctrlKey: true,
+      keyCode: 229,
+    }),
+    null,
+  );
 });
 
 test("matchesShortcut rejects partial and unrelated combinations", () => {

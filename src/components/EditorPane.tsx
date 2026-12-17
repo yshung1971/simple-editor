@@ -810,7 +810,7 @@ function EditorPaneComponent(
 
     requestAnimationFrame(() => {
       view.scrollDOM.scrollTop = initialScrollTop;
-      if (autoFocus) {
+      if (autoFocus && !document.activeElement?.closest(".tab-rename-input")) {
         view.focus();
       }
       const cursor = view.state.selection.main.head;
