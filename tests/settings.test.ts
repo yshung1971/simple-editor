@@ -18,6 +18,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
         tabSize: 0,
         wordWrap: "yes",
         lineNumbers: "yes",
+        vimMode: "yes",
       },
       preview: { maxWidth: 10 },
       behavior: { instanceMode: "invalid", recentFilesLimit: 0 },
@@ -34,6 +35,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
   assert.equal(settings.editor.tabSize, 1);
   assert.equal(settings.editor.wordWrap, false);
   assert.equal(settings.editor.lineNumbers, true);
+  assert.equal(settings.editor.vimMode, false);
   assert.equal(settings.preview.maxWidth, 420);
   assert.equal(settings.behavior.instanceMode, "multi");
   assert.equal(settings.behavior.recentFilesLimit, 3);
@@ -79,7 +81,7 @@ test("settings reject non-object JSON", () => {
 });
 
 test("preview mode defaults to split and migrates legacy previewVisible", () => {
-  assert.equal(parseUserSettings("{}").version, 8);
+  assert.equal(parseUserSettings("{}").version, 9);
   assert.equal(parseUserSettings("{}").previewMode, "split");
   assert.equal(
     parseUserSettings(JSON.stringify({ previewMode: "previewOnly" }))
@@ -138,5 +140,18 @@ test("editor theme defaults to default, accepts presets, and survives serializat
     parseUserSettings(JSON.stringify({ editor: { theme: "unknown" } })).editor
       .theme,
     "default",
+  );
+});
+
+test("vim mode defaults to false, accepts true, and survives serialization", () => {
+  assert.equal(parseUserSettings("{}").editor.vimMode, false);
+
+  const settings = parseUserSettings(
+    JSON.stringify({ editor: { vimMode: true } }),
+  );
+  assert.equal(settings.editor.vimMode, true);
+  assert.equal(
+    parseUserSettings(serializeUserSettings(settings)).editor.vimMode,
+    true,
   );
 });

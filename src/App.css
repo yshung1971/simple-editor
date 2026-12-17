@@ -1304,6 +1304,15 @@ button:focus-visible,
   background: var(--surface);
 }
 
+.cm-editor .cm-vim-panel,
+.cm-editor .cm-vim-panel input {
+  color: var(--text-primary);
+}
+
+.cm-editor .cm-vim-panel input {
+  caret-color: var(--accent);
+}
+
 .cm-editor .cm-panel.simple-find-panel-host {
   padding: 0;
   overflow: hidden;
@@ -2099,6 +2108,12 @@ button:focus-visible,
   align-items: center;
   gap: 14px;
   white-space: nowrap;
+}
+
+.status-vim-mode {
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-weight: 600;
 }
 
 .empty-state {

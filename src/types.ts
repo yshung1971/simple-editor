@@ -39,6 +39,7 @@ export type EditorSettings = {
   tabSize: number;
   wordWrap: boolean;
   lineNumbers: boolean;
+  vimMode: boolean;
 };
 
 export type PreviewSettings = {
@@ -64,7 +65,7 @@ export type WindowSettings = {
 };
 
 export type UserSettings = {
-  version: 8;
+  version: 9;
   uiLanguage: UiLanguage;
   themeMode: ThemeMode;
   previewMode: PreviewMode;

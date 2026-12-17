@@ -18,11 +18,11 @@ dialog. Choose **Open settings.json** in the dialog for direct JSON editing.
 without closing the dialog; **Save changes** saves and closes it. Some settings,
 such as `behavior.instanceMode`, are read only when a new process starts.
 
-## Version 8 Example
+## Version 9 Example
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
   "previewMode": "split",
@@ -35,7 +35,8 @@ such as `behavior.instanceMode`, are read only when a new process starts.
     "lineHeight": 1.65,
     "tabSize": 2,
     "wordWrap": false,
-    "lineNumbers": true
+    "lineNumbers": true,
+    "vimMode": false
   },
   "preview": {
     "theme": "default",
@@ -69,7 +70,7 @@ such as `behavior.instanceMode`, are read only when a new process starts.
 - Font-family values are trimmed and limited to 240 characters.
 - Empty or invalid font-family values use the built-in default.
 - Unknown fields are ignored when the settings are normalized and saved.
-- `version` is always normalized to `8`.
+- `version` is always normalized to `9`.
 - Legacy `previewVisible` is migrated when `previewMode` is absent:
   `true` becomes `"split"` and `false` becomes `"off"`.
 
@@ -77,7 +78,7 @@ such as `behavior.instanceMode`, are read only when a new process starts.
 
 | Parameter | Available values | Default | Description |
 | --- | --- | --- | --- |
-| `version` | `8` | `8` | Settings schema version. Older or unknown input is normalized to `8`. |
+| `version` | `9` | `9` | Settings schema version. Older or unknown input is normalized to `9`. |
 | `uiLanguage` | `"en"`, `"zh-TW"` | `"en"` | UI language. Invalid values fall back to English. |
 | `themeMode` | `"light"`, `"dark"` | System theme on first run; `"dark"` for invalid input | Light or dark appearance. |
 | `previewMode` | `"off"`, `"split"`, `"previewOnly"` | `"split"` | Markdown preview mode: editor only, editor plus preview, or preview only. The preview button in the tab bar cycles these modes. Non-Markdown files always use the editor. |
@@ -95,6 +96,29 @@ such as `behavior.instanceMode`, are read only when a new process starts.
 | `editor.tabSize` | Integer `1` to `8` | `2` | Rendered tab width. Decimal input is rounded. |
 | `editor.wordWrap` | `true`, `false` | `false` | Enables or disables word wrapping. |
 | `editor.lineNumbers` | `true`, `false` | `true` | Shows or hides editor line numbers. It can also be toggled from the application menu. |
+| `editor.vimMode` | `true`, `false` | `false` | Enables CodeMirror Vim keybindings, a mode status bar, and the simple-editor file/tab Ex commands below. It can also be toggled from the Editor tab in GUI Settings. |
+
+When Vim mode is enabled, these Ex commands use simple-editor's existing
+file and tab workflows:
+
+| Command | Behavior |
+| --- | --- |
+| `:w`, `:w!` | Save the active tab. `:w!` overwrites an external disk conflict. |
+| `:wa`, `:wa!` | Save all open tabs sequentially. |
+| `:q` | Close the active tab. Dirty tabs use the normal confirmation setting. |
+| `:q!` | Close the active tab without saving. |
+| `:qa`, `:qa!` | Close all tabs, with or without the normal unsaved confirmation. |
+| `:wq`, `:wq!`, `:x`, `:x!` | Save the active tab, then close it only if saving succeeds. |
+| `:wqa`, `:wqa!` | Save all tabs, then close them if every save succeeds. |
+| `:e`, `:edit` | Open the file picker. In the desktop app, a supplied path opens that file. |
+| `:e!`, `:edit!` | Reload the active file from disk without the conflict prompt in the desktop app. |
+| `:enew` | Create a new untitled tab. |
+| `:bn`, `:bnext` | Switch to the next open tab, wrapping at the end. |
+| `:bp`, `:bprevious` | Switch to the previous open tab, wrapping at the beginning. |
+
+The filename argument form of `:w` is not implemented; use Save As for untitled
+files. Vim motions, operators, registers, search, substitute, undo, and redo
+are provided by `@replit/codemirror-vim`.
 
 ## Preview Parameters
 

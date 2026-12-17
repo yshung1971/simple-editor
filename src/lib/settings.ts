@@ -25,6 +25,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   tabSize: 2,
   wordWrap: false,
   lineNumbers: true,
+  vimMode: false,
 };
 
 export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
@@ -87,7 +88,7 @@ function previewTheme(value: unknown): PreviewTheme {
 
 export function createDefaultUserSettings(themeMode: ThemeMode): UserSettings {
   return {
-    version: 8,
+    version: 9,
     uiLanguage: "en",
     themeMode,
     previewMode: DEFAULT_PREVIEW_MODE,
@@ -115,7 +116,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     behavior.instanceMode === "single" ? "single" : "multi";
 
   return {
-    version: 8,
+    version: 9,
     uiLanguage,
     themeMode,
     previewMode: normalizePreviewMode(root.previewMode, root.previewVisible),
@@ -149,6 +150,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
         editor.lineNumbers,
         DEFAULT_EDITOR_SETTINGS.lineNumbers,
       ),
+      vimMode: booleanValue(editor.vimMode, DEFAULT_EDITOR_SETTINGS.vimMode),
     },
     preview: {
       theme: previewTheme(preview.theme),

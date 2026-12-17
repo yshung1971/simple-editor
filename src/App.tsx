@@ -146,6 +146,7 @@ function App() {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [recentPaths, setRecentPaths] = useState<string[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [vimModeLabel, setVimModeLabel] = useState("NORMAL");
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>("en");
   const [previewMode, setPreviewMode] =
@@ -302,7 +303,7 @@ function App() {
   const text = appText(uiLanguage);
   const currentSettings = useMemo<UserSettings>(
     () => ({
-      version: 8,
+      version: 9,
       uiLanguage,
       themeMode,
       previewMode,
@@ -1392,7 +1393,7 @@ function App() {
         (candidate) => candidate.id === tabId,
       );
       if (!sourceTab) {
-        return;
+        return false;
       }
       const editorContent =
         tabId === activeTabIdRef.current
@@ -1412,7 +1413,7 @@ function App() {
         );
       }
       if (!saveAs && tab.path && !isDirty(tab)) {
-        return;
+        return true;
       }
 
       let path = saveAs ? null : tab.path;
@@ -1420,7 +1421,7 @@ function App() {
         path = await chooseSavePath(tab.name);
       }
       if (!path) {
-        return;
+        return false;
       }
 
       try {
@@ -1443,7 +1444,7 @@ function App() {
                 encoding: disk.encoding,
                 kind: "save",
               });
-              return;
+              return false;
             }
           } catch {
             // A missing or temporarily locked file will be reported by writeFile.
@@ -1488,8 +1489,10 @@ function App() {
           setSettingsFilePath(path);
           applyUserSettings(parsedSettings);
         }
+        return true;
       } catch (error) {
         showError(`Could not save ${tab.name}: ${String(error)}`);
+        return false;
       }
     },
     [applyUserSettings, rememberRecentPath, settingsFilePath, showError],
@@ -1770,6 +1773,120 @@ function App() {
     },
     [requestCloseTabs],
   );
+
+  const saveActiveTab = useCallback(
+    (force = false) => {
+      const tabId = activeTabIdRef.current;
+      return tabId
+        ? saveTab(tabId, false, { overwriteExternal: force })
+        : Promise.resolve(false);
+    },
+    [saveTab],
+  );
+
+  const saveAllTabs = useCallback(
+    async (force = false) => {
+      for (const tab of [...tabsRef.current]) {
+        const saved = await saveTab(tab.id, false, {
+          overwriteExternal: force,
+        });
+        if (!saved) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [saveTab],
+  );
+
+  const quitActiveTab = useCallback(
+    (force: boolean) => {
+      const tabId = activeTabIdRef.current;
+      if (!tabId) {
+        return;
+      }
+      if (force) {
+        removeTabs([tabId]);
+      } else {
+        closeTab(tabId);
+      }
+    },
+    [closeTab, removeTabs],
+  );
+
+  const saveAndQuitActiveTab = useCallback(
+    async (force: boolean) => {
+      const tabId = activeTabIdRef.current;
+      if (!tabId) {
+        return false;
+      }
+      const saved = await saveTab(tabId, false, {
+        overwriteExternal: force,
+      });
+      if (saved && tabsRef.current.some((tab) => tab.id === tabId)) {
+        removeTabs([tabId]);
+      }
+      return saved;
+    },
+    [removeTabs, saveTab],
+  );
+
+  const quitAllTabs = useCallback(
+    (force: boolean) => {
+      const tabIds = tabsRef.current.map((tab) => tab.id);
+      if (tabIds.length === 0) {
+        return;
+      }
+      if (force) {
+        removeTabs(tabIds);
+      } else {
+        requestCloseTabs(tabIds);
+      }
+    },
+    [removeTabs, requestCloseTabs],
+  );
+
+  const stepActiveTab = useCallback((direction: 1 | -1) => {
+    const currentTabs = tabsRef.current;
+    if (currentTabs.length === 0) {
+      return;
+    }
+    const currentIndex = currentTabs.findIndex(
+      (tab) => tab.id === activeTabIdRef.current,
+    );
+    const nextIndex =
+      currentIndex < 0
+        ? 0
+        : (currentIndex + direction + currentTabs.length) % currentTabs.length;
+    setActiveTabId(currentTabs[nextIndex].id);
+  }, []);
+
+  const openVimFile = useCallback(
+    (path?: string) => {
+      if (path && isTauriRuntime) {
+        void openPaths([path]);
+        return;
+      }
+      void openFilePicker();
+    },
+    [openFilePicker, openPaths],
+  );
+
+  const reloadActiveVimFile = useCallback(() => {
+    if (!isTauriRuntime) {
+      return;
+    }
+    const tabId = activeTabIdRef.current;
+    const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
+    if (!tab?.path) {
+      return;
+    }
+    void readFile(tab.path)
+      .then((payload) => applyDiskPayloadToTab(tab.id, payload))
+      .catch((error) => {
+        showError(`Could not reload ${tab.name}: ${String(error)}`);
+      });
+  }, [applyDiskPayloadToTab, showError]);
 
   const cancelPendingClose = useCallback(() => {
     setPendingCloseTabIds([]);
@@ -3064,6 +3181,20 @@ function App() {
                   wordWrap={editorSettings.wordWrap}
                   tabSize={editorSettings.tabSize}
                   showLineNumbers={editorSettings.lineNumbers}
+                  vimMode={editorSettings.vimMode}
+                  onVimModeChange={setVimModeLabel}
+                  actions={{
+                    save: saveActiveTab,
+                    quit: quitActiveTab,
+                    saveAndQuit: saveAndQuitActiveTab,
+                    saveAll: saveAllTabs,
+                    quitAll: quitAllTabs,
+                    newTab: createNewTab,
+                    nextTab: () => stepActiveTab(1),
+                    previousTab: () => stepActiveTab(-1),
+                    openFile: openVimFile,
+                    reloadFile: reloadActiveVimFile,
+                  }}
                   initialCursor={activeTab.cursor}
                   initialScrollTop={activeTab.scrollTop}
                   onChange={(content) =>
@@ -3084,7 +3215,6 @@ function App() {
                       scrollTop,
                     }))
                   }
-                  onSave={() => void saveTab(activeTab.id)}
                 />
               </section>
             ) : null}
@@ -3169,6 +3299,11 @@ function App() {
           {activeTab ? (
             <>
               <span>{languageLabel(activeTab.name)}</span>
+              {editorSettings.vimMode ? (
+                <span className="status-vim-mode" aria-live="polite">
+                  {vimModeLabel}
+                </span>
+              ) : null}
               <span>
                 {text.line} {lineColumn.line}, {text.column} {lineColumn.column}
               </span>

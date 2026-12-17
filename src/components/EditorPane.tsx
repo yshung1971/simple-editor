@@ -49,6 +49,13 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import {
+  getCM,
+  Vim,
+  vim,
+  type CodeMirror,
+  type ExParams,
+} from "@replit/codemirror-vim";
+import {
   forwardRef,
   useEffect,
   useImperativeHandle,
@@ -82,6 +89,19 @@ export type EditorCommand =
   | "moveLineDown"
   | "deleteLine";
 
+export type EditorActions = {
+  save: (force?: boolean) => Promise<boolean>;
+  quit: (force: boolean) => void;
+  saveAndQuit: (force: boolean) => Promise<boolean>;
+  saveAll: (force: boolean) => Promise<boolean>;
+  quitAll: (force: boolean) => void;
+  newTab: () => void;
+  nextTab: () => void;
+  previousTab: () => void;
+  openFile: (path?: string) => void;
+  reloadFile: () => void;
+};
+
 type EditorPaneProps = {
   value: string;
   name: string;
@@ -90,13 +110,15 @@ type EditorPaneProps = {
   wordWrap: boolean;
   tabSize: number;
   showLineNumbers: boolean;
+  vimMode: boolean;
+  onVimModeChange: (mode: string) => void;
+  actions: EditorActions;
   initialCursor: number;
   initialScrollTop: number;
   onChange: (value: string) => void;
   onCursorChange: (cursor: number, line: number, column: number) => void;
   onContentClick: (cursor: number, line: number) => void;
   onScrollChange: (scrollTop: number) => void;
-  onSave: () => void;
 };
 
 function lineNumberExtensions(showLineNumbers: boolean) {
@@ -104,6 +126,137 @@ function lineNumberExtensions(showLineNumbers: boolean) {
 }
 
 const SEARCH_OVERVIEW_WIDTH = 10;
+
+let clipboardReadTextUsers = 0;
+let restoreClipboardReadText: (() => void) | null = null;
+const vimActionGetters = new WeakMap<EditorView, () => EditorActions>();
+
+function vimActionsFor(cm: { cm6: unknown }) {
+  return vimActionGetters.get(cm.cm6 as EditorView)?.();
+}
+
+function vimForceFlag(params: { argString?: string }) {
+  return params.argString?.trimStart().startsWith("!") ?? false;
+}
+
+function defineVimFileCommands() {
+  Vim.defineEx("write", "w", (cm, params) => {
+    void vimActionsFor(cm)?.save(vimForceFlag(params));
+  });
+  Vim.defineEx("wall", "wa", (cm, params) => {
+    void vimActionsFor(cm)?.saveAll(vimForceFlag(params));
+  });
+  Vim.defineEx("quit", "q", (cm, params) => {
+    vimActionsFor(cm)?.quit(vimForceFlag(params));
+  });
+  Vim.defineEx("qall", "qa", (cm, params) => {
+    vimActionsFor(cm)?.quitAll(vimForceFlag(params));
+  });
+  const saveAndQuit = (cm: CodeMirror, params: ExParams) => {
+    const force = vimForceFlag(params);
+    void vimActionsFor(cm)?.saveAndQuit(force);
+  };
+  Vim.defineEx("wq", "wq", saveAndQuit);
+  Vim.defineEx("xit", "x", saveAndQuit);
+  Vim.defineEx("wqall", "wqa", (cm, params) => {
+    const actions = vimActionsFor(cm);
+    if (!actions) {
+      return;
+    }
+    void actions.saveAll(vimForceFlag(params)).then((saved) => {
+      if (saved) {
+        actions.quitAll(true);
+      }
+    });
+  });
+  Vim.defineEx("bnext", "bn", (cm) => {
+    vimActionsFor(cm)?.nextTab();
+  });
+  Vim.defineEx("bprevious", "bp", (cm) => {
+    vimActionsFor(cm)?.previousTab();
+  });
+  Vim.defineEx("enew", "enew", (cm) => {
+    vimActionsFor(cm)?.newTab();
+  });
+  Vim.defineEx("edit", "e", (cm, params) => {
+    const actions = vimActionsFor(cm);
+    if (!actions) {
+      return;
+    }
+    const argument = params.argString.trim();
+    if (argument === "!") {
+      actions.reloadFile();
+      return;
+    }
+    const path = argument.replace(/^["']|["']$/g, "") || undefined;
+    actions.openFile(path);
+  });
+}
+
+defineVimFileCommands();
+
+// Windows returns CRLF from the system clipboard, which the Vim adapter would insert literally.
+function installClipboardTextNormalization() {
+  const clipboard =
+    typeof navigator === "undefined" ? undefined : navigator.clipboard;
+  if (!clipboard || typeof clipboard.readText !== "function") {
+    return () => undefined;
+  }
+
+  if (clipboardReadTextUsers === 0) {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      clipboard,
+      "readText",
+    );
+    const originalReadText = clipboard.readText;
+    try {
+      Object.defineProperty(clipboard, "readText", {
+        configurable: true,
+        writable: true,
+        value: async () =>
+          normalizeLineSeparators(await originalReadText.call(clipboard)),
+      });
+    } catch {
+      return () => undefined;
+    }
+    restoreClipboardReadText = () => {
+      if (originalDescriptor) {
+        Object.defineProperty(clipboard, "readText", originalDescriptor);
+      } else {
+        Reflect.deleteProperty(clipboard, "readText");
+      }
+    };
+  }
+
+  clipboardReadTextUsers += 1;
+  let active = true;
+  return () => {
+    if (!active) {
+      return;
+    }
+    active = false;
+    clipboardReadTextUsers = Math.max(0, clipboardReadTextUsers - 1);
+    if (clipboardReadTextUsers === 0 && restoreClipboardReadText) {
+      restoreClipboardReadText();
+      restoreClipboardReadText = null;
+    }
+  };
+}
+
+function vimModeLabel(view: EditorView) {
+  const vimState = getCM(view)?.state.vim;
+  if (!vimState) {
+    return null;
+  }
+  const mode =
+    vimState.mode ||
+    (vimState.visualMode
+      ? "visual"
+      : vimState.insertMode
+        ? "insert"
+        : "normal");
+  return `${mode.toUpperCase()}${vimState.insertModeReturn ? " (C-O)" : ""}`;
+}
 
 const searchOverviewPlugin = ViewPlugin.fromClass(
   class {
@@ -450,13 +603,15 @@ function EditorPaneComponent(
     wordWrap,
     tabSize,
     showLineNumbers,
+    vimMode,
+    onVimModeChange,
+    actions,
     initialCursor,
     initialScrollTop,
     onChange,
     onCursorChange,
     onContentClick,
     onScrollChange,
-    onSave,
   }: EditorPaneProps,
   ref: ForwardedRef<EditorPaneHandle>,
 ) {
@@ -467,6 +622,8 @@ function EditorPaneComponent(
   const formattingCompartment = useRef(new Compartment());
   const lineNumbersCompartment = useRef(new Compartment());
   const lineSeparatorCompartment = useRef(new Compartment());
+  const keymapCompartment = useRef(new Compartment());
+  const lastVimModeRef = useRef<string | null>(null);
   const pendingDocRef = useRef<string | null>(null);
   const changeFrameRef = useRef<number | null>(null);
   const callbacksRef = useRef({
@@ -474,7 +631,8 @@ function EditorPaneComponent(
     onCursorChange,
     onContentClick,
     onScrollChange,
-    onSave,
+    onVimModeChange,
+    actions,
   });
 
   callbacksRef.current = {
@@ -482,9 +640,43 @@ function EditorPaneComponent(
     onCursorChange,
     onContentClick,
     onScrollChange,
-    onSave,
+    onVimModeChange,
+    actions,
   };
   const lineSeparator = detectEditorLineSeparator(value);
+  const editorKeymaps = (enabled: boolean) => [
+    ...(enabled ? [vim()] : []),
+    keymap.of([
+      {
+        key: "Mod-s",
+        run: () => {
+          void callbacksRef.current.actions.save(false);
+          return true;
+        },
+      },
+      { key: "Mod-/", run: toggleComment },
+      { key: "Mod-g", run: gotoLine },
+      { key: "Shift-Alt-ArrowDown", run: copyLineDown },
+      { key: "Alt-ArrowUp", run: moveLineUp },
+      { key: "Alt-ArrowDown", run: moveLineDown },
+      { key: "Mod-Shift-k", run: deleteLine },
+      { key: "Tab", run: insertTab },
+      { key: "Shift-Tab", run: indentLess },
+      ...closeSearchKeys(),
+      ...defaultKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      ...searchKeymap,
+    ]),
+  ];
+  const syncVimMode = (view: EditorView) => {
+    const mode = vimModeLabel(view);
+    if (!mode || lastVimModeRef.current === mode) {
+      return;
+    }
+    lastVimModeRef.current = mode;
+    callbacksRef.current.onVimModeChange(mode);
+  };
 
   useImperativeHandle(
     ref,
@@ -550,28 +742,7 @@ function EditorPaneComponent(
         highlightSelectionMatches(),
         search({ top: false, createPanel: createEditorSearchPanel }),
         searchOverviewPlugin,
-        keymap.of([
-          {
-            key: "Mod-s",
-            run: () => {
-              callbacksRef.current.onSave();
-              return true;
-            },
-          },
-          { key: "Mod-/", run: toggleComment },
-          { key: "Mod-g", run: gotoLine },
-          { key: "Shift-Alt-ArrowDown", run: copyLineDown },
-          { key: "Alt-ArrowUp", run: moveLineUp },
-          { key: "Alt-ArrowDown", run: moveLineDown },
-          { key: "Mod-Shift-k", run: deleteLine },
-          { key: "Tab", run: insertTab },
-          { key: "Shift-Tab", run: indentLess },
-          ...closeSearchKeys(),
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...foldKeymap,
-          ...searchKeymap,
-        ]),
+        keymapCompartment.current.of(editorKeymaps(vimMode)),
         formattingCompartment.current.of([
           EditorState.tabSize.of(tabSize),
           wordWrap ? EditorView.lineWrapping : [],
@@ -597,6 +768,7 @@ function EditorPaneComponent(
           },
         }),
         EditorView.updateListener.of((update) => {
+          syncVimMode(update.view);
           if (update.docChanged) {
             pendingDocRef.current = update.state.sliceDoc();
             if (changeFrameRef.current === null) {
@@ -628,6 +800,7 @@ function EditorPaneComponent(
       parent: hostRef.current,
     });
     viewRef.current = view;
+    vimActionGetters.set(view, () => callbacksRef.current.actions);
 
     requestAnimationFrame(() => {
       view.scrollDOM.scrollTop = initialScrollTop;
@@ -658,6 +831,7 @@ function EditorPaneComponent(
       }
       view.scrollDOM.removeEventListener("scroll", handleScroll);
       view.destroy();
+      vimActionGetters.delete(view);
       viewRef.current = null;
     };
     // The editor instance owns live state after mount; props update through compartments.
@@ -730,6 +904,40 @@ function EditorPaneComponent(
       ),
     });
   }, [editorTheme, themeMode]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    view.dispatch({
+      effects: keymapCompartment.current.reconfigure(editorKeymaps(vimMode)),
+    });
+    if (!vimMode) {
+      lastVimModeRef.current = null;
+      return;
+    }
+    const cm = getCM(view);
+    if (!cm) {
+      syncVimMode(view);
+      return;
+    }
+    const handleModeChange = () => syncVimMode(view);
+    cm.on("vim-mode-change", handleModeChange);
+    cm.on("vim-command-done", handleModeChange);
+    handleModeChange();
+    return () => {
+      cm.off("vim-mode-change", handleModeChange);
+      cm.off("vim-command-done", handleModeChange);
+    };
+  }, [vimMode]);
+
+  useEffect(() => {
+    if (!vimMode) {
+      return;
+    }
+    return installClipboardTextNormalization();
+  }, [vimMode]);
 
   useEffect(() => {
     const view = viewRef.current;

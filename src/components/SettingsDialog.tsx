@@ -90,6 +90,9 @@ const COPY = {
     lineNumbersDescription: "Show the gutter with line numbers.",
     wordWrap: "Word wrap",
     wordWrapDescription: "Wrap long lines to the editor width.",
+    vimMode: "Vim mode",
+    vimModeDescription:
+      "Use Vim keybindings, the mode status bar, and file/tab Ex commands.",
     previewWidth: "Content width",
     tableFontSize: "Table font size",
     codeFontSize: "Code font size",
@@ -167,6 +170,8 @@ const COPY = {
     lineNumbersDescription: "顯示左側行號欄。",
     wordWrap: "自動換行",
     wordWrapDescription: "將過長的行折行到編輯器寬度。",
+    vimMode: "Vim 模式",
+    vimModeDescription: "啟用 Vim 按鍵、模式狀態列與檔案／分頁 Ex 指令。",
     previewWidth: "內容寬度",
     tableFontSize: "表格字級",
     codeFontSize: "程式碼字級",
@@ -697,6 +702,12 @@ export function SettingsDialog({
                   />
                 </div>
                 <div className="settings-toggle-stack">
+                  <ToggleRow
+                    label={copy.vimMode}
+                    description={copy.vimModeDescription}
+                    checked={draft.editor.vimMode}
+                    onChange={(vimMode) => updateEditor({ vimMode })}
+                  />
                   <ToggleRow
                     label={copy.lineNumbers}
                     description={copy.lineNumbersDescription}

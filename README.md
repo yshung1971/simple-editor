@@ -47,6 +47,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排 |
 | 搜尋     | 底部單列 Find／Replace、大小寫／全字／Regex、匹配數量與上下導覽、Go to Line、可搜尋的分頁清單 |
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
+| Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉 |
 | 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊 |
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                       |
@@ -302,7 +303,7 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
   "previewMode": "split",
@@ -315,7 +316,8 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
     "lineHeight": 1.65,
     "tabSize": 2,
     "wordWrap": false,
-    "lineNumbers": true
+    "lineNumbers": true,
+    "vimMode": false
   },
   "preview": {
     "theme": "default",
@@ -343,7 +345,7 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
 
 | 欄位             | Available values    | 預設         | 說明                                         |
 | ---------------- | ------------------- | ------------ | -------------------------------------------- |
-| `version`        | `8`                 | `8`          | Settings schema 版本；舊值會正規化為 `8`     |
+| `version`        | `9`                 | `9`          | Settings schema 版本；舊值會正規化為 `9`     |
 | `uiLanguage`     | `"en"`、`"zh-TW"`   | `"en"`       | English／繁體中文 UI                         |
 | `themeMode`      | `"light"`、`"dark"` | 首次跟隨系統 | Light／dark theme                            |
 | `previewMode`    | `"off"`、`"split"`、`"previewOnly"` | `"split"` | Markdown 預覽模式：不預覽、原始檔＋預覽、僅預覽；工具列預覽按鈕會依序切換 |
@@ -361,6 +363,7 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
 | `editor.tabSize`     | 整數 `1`–`8`         | `2`               | Tab 顯示寬度；小數會四捨五入 |
 | `editor.wordWrap`    | `true`、`false`      | `false`           | 自動換行                     |
 | `editor.lineNumbers` | `true`、`false`      | `true`            | 顯示行號                     |
+| `editor.vimMode`     | `true`、`false`      | `false`           | 啟用 CodeMirror Vim 按鍵、模式狀態列與 simple-editor 檔案／分頁 Ex 指令；可在 GUI Settings 的 Editor 分頁開關 |
 
 #### Preview Settings
 
