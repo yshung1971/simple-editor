@@ -504,11 +504,11 @@ export async function syncWindowSnapOverlayBounds(element: HTMLElement) {
   });
 }
 
-export async function showWindowSystemMenu() {
+export async function showWindowSystemMenu(keyboard = false) {
   if (!isTauriRuntime) {
     return;
   }
-  await invoke("show_window_system_menu");
+  await invoke("show_window_system_menu", { keyboard });
 }
 
 export async function closeAppWindow() {

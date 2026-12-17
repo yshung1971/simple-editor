@@ -6,7 +6,10 @@ export type AppText = {
   applicationMenu: string;
   file: string;
   edit: string;
+  view: string;
+  tabs: string;
   tools: string;
+  window: string;
   about: string;
   aboutTitle: string;
   aboutDescription: string;
@@ -21,6 +24,25 @@ export type AppText = {
   noRecentFiles: string;
   save: string;
   saveAs: string;
+  saveAll: string;
+  commandPalette: string;
+  commandPalettePlaceholder: string;
+  noMatchingCommands: string;
+  focusEditor: string;
+  focusPreview: string;
+  focusSplitDivider: string;
+  focusNextRegion: string;
+  focusPreviousRegion: string;
+  nextTab: string;
+  previousTab: string;
+  moveTabLeft: string;
+  moveTabRight: string;
+  cyclePreviewMode: string;
+  zoomIn: string;
+  zoomOut: string;
+  resetZoom: string;
+  openSettingsJson: string;
+  openWindowMenu: string;
   undo: string;
   redo: string;
   findReplace: string;
@@ -96,7 +118,10 @@ const EN_TEXT: AppText = {
   applicationMenu: "Application menu",
   file: "File",
   edit: "Edit",
+  view: "View",
+  tabs: "Tabs",
   tools: "Tools",
+  window: "Window",
   about: "About",
   aboutTitle: "About Simple Editor",
   aboutDescription:
@@ -112,6 +137,25 @@ const EN_TEXT: AppText = {
   noRecentFiles: "No recent files",
   save: "Save",
   saveAs: "Save As",
+  saveAll: "Save All",
+  commandPalette: "Command palette",
+  commandPalettePlaceholder: "Type a command...",
+  noMatchingCommands: "No matching commands",
+  focusEditor: "Focus editor",
+  focusPreview: "Focus preview",
+  focusSplitDivider: "Focus split divider",
+  focusNextRegion: "Focus next region",
+  focusPreviousRegion: "Focus previous region",
+  nextTab: "Next tab",
+  previousTab: "Previous tab",
+  moveTabLeft: "Move tab left",
+  moveTabRight: "Move tab right",
+  cyclePreviewMode: "Cycle Markdown preview mode",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  resetZoom: "Reset zoom",
+  openSettingsJson: "Open settings.json",
+  openWindowMenu: "Open window menu (Move / Size)",
   undo: "Undo",
   redo: "Redo",
   findReplace: "Find and Replace",
@@ -191,7 +235,10 @@ const ZH_TW_TEXT: AppText = {
   applicationMenu: "應用程式選單",
   file: "檔案",
   edit: "編輯",
+  view: "檢視",
+  tabs: "分頁",
   tools: "工具",
+  window: "視窗",
   about: "關於",
   aboutTitle: "關於 Simple Editor",
   aboutDescription:
@@ -207,6 +254,25 @@ const ZH_TW_TEXT: AppText = {
   noRecentFiles: "沒有最近開啟的檔案",
   save: "儲存",
   saveAs: "另存新檔",
+  saveAll: "全部儲存",
+  commandPalette: "命令面板",
+  commandPalettePlaceholder: "輸入命令...",
+  noMatchingCommands: "沒有符合的命令",
+  focusEditor: "聚焦編輯器",
+  focusPreview: "聚焦預覽",
+  focusSplitDivider: "聚焦分割線",
+  focusNextRegion: "聚焦下一個區域",
+  focusPreviousRegion: "聚焦上一個區域",
+  nextTab: "下一個分頁",
+  previousTab: "上一個分頁",
+  moveTabLeft: "分頁向左移動",
+  moveTabRight: "分頁向右移動",
+  cyclePreviewMode: "切換 Markdown 預覽模式",
+  zoomIn: "放大介面",
+  zoomOut: "縮小介面",
+  resetZoom: "重設縮放",
+  openSettingsJson: "開啟 settings.json",
+  openWindowMenu: "開啟視窗選單（移動／調整大小）",
   undo: "復原",
   redo: "重做",
   findReplace: "尋找與取代",

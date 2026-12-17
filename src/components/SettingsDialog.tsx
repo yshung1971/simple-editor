@@ -10,8 +10,16 @@ import {
   Type,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { normalizeUserSettings } from "../lib/settings.ts";
+import { useModalFocus } from "../lib/useModalFocus.ts";
 import type {
   BehaviorSettings,
   EditorSettings,
@@ -31,6 +39,7 @@ type SettingsDialogProps = {
   onApply: (settings: UserSettings) => Promise<boolean>;
   onSave: (settings: UserSettings) => Promise<boolean>;
   onOpenAdvanced: () => void;
+  fallbackFocus?: () => void;
 };
 
 const COPY = {
@@ -397,6 +406,7 @@ export function SettingsDialog({
   onApply,
   onSave,
   onOpenAdvanced,
+  fallbackFocus,
 }: SettingsDialogProps) {
   const copy = COPY[language];
   const [draft, setDraft] = useState(() => normalizeUserSettings(settings));
@@ -406,20 +416,15 @@ export function SettingsDialog({
     null,
   );
   const [applied, setApplied] = useState(false);
+  const dialogRef = useRef<HTMLFormElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    closeButtonRef.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", closeOnEscape, true);
-    return () => window.removeEventListener("keydown", closeOnEscape, true);
-  }, [onClose]);
+  useModalFocus({
+    containerRef: dialogRef,
+    initialFocusRef: closeButtonRef,
+    onEscape: onClose,
+    fallbackFocus,
+  });
 
   useEffect(() => {
     setApplied(false);
@@ -469,13 +474,41 @@ export function SettingsDialog({
     }
   };
 
+  const onSectionKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    section: SettingsSection,
+  ) => {
+    const index = sections.indexOf(section);
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % sections.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + sections.length) % sections.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = sections.length - 1;
+    }
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    const next = sections[nextIndex];
+    setActiveSection(next);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`settings-tab-${next}`)?.focus();
+    });
+  };
+
   return (
     <div className="modal-backdrop settings-backdrop">
       <form
         className="settings-dialog"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-dialog-title"
+        tabIndex={-1}
         onSubmit={(event) => void submit(event)}
       >
         <header className="settings-dialog-header">
@@ -507,11 +540,15 @@ export function SettingsDialog({
               return (
                 <button
                   key={section}
+                  id={`settings-tab-${section}`}
                   className={section === activeSection ? "is-active" : ""}
                   type="button"
                   role="tab"
                   aria-selected={section === activeSection}
+                  aria-controls={`settings-panel-${section}`}
+                  tabIndex={section === activeSection ? 0 : -1}
                   onClick={() => setActiveSection(section)}
+                  onKeyDown={(event) => onSectionKeyDown(event, section)}
                 >
                   <Icon size={16} />
                   <span>{copy[section]}</span>
@@ -520,7 +557,13 @@ export function SettingsDialog({
             })}
           </nav>
 
-          <div className="settings-content" role="tabpanel">
+          <div
+            className="settings-content"
+            id={`settings-panel-${activeSection}`}
+            role="tabpanel"
+            aria-labelledby={`settings-tab-${activeSection}`}
+            tabIndex={0}
+          >
             {activeSection === "general" ? (
               <div className="settings-section">
                 <SectionHeading

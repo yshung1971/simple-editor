@@ -73,6 +73,7 @@ import { createEditorSearchPanel } from "./EditorSearchPanel";
 
 export type EditorPaneHandle = {
   getValue: () => string;
+  focus: () => void;
   runCommand: (command: EditorCommand) => boolean;
   scrollToLine: (line: number) => void;
 };
@@ -111,6 +112,7 @@ type EditorPaneProps = {
   tabSize: number;
   showLineNumbers: boolean;
   vimMode: boolean;
+  autoFocus: boolean;
   onVimModeChange: (mode: string) => void;
   actions: EditorActions;
   initialCursor: number;
@@ -183,7 +185,7 @@ function defineVimFileCommands() {
     if (!actions) {
       return;
     }
-    const argument = params.argString.trim();
+    const argument = params.argString?.trim() ?? "";
     if (argument === "!") {
       actions.reloadFile();
       return;
@@ -604,6 +606,7 @@ function EditorPaneComponent(
     tabSize,
     showLineNumbers,
     vimMode,
+    autoFocus,
     onVimModeChange,
     actions,
     initialCursor,
@@ -683,6 +686,9 @@ function EditorPaneComponent(
     () => ({
       getValue() {
         return viewRef.current?.state.sliceDoc() ?? "";
+      },
+      focus() {
+        viewRef.current?.focus();
       },
       runCommand(command) {
         const view = viewRef.current;
@@ -804,7 +810,9 @@ function EditorPaneComponent(
 
     requestAnimationFrame(() => {
       view.scrollDOM.scrollTop = initialScrollTop;
-      view.focus();
+      if (autoFocus) {
+        view.focus();
+      }
       const cursor = view.state.selection.main.head;
       const line = view.state.doc.lineAt(cursor);
       callbacksRef.current.onCursorChange(

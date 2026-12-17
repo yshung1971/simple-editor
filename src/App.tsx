@@ -28,16 +28,24 @@ import {
 } from "react";
 import "./App.css";
 import appIcon from "../src-tauri/icons/icon.png";
+import { CommandPalette } from "./components/CommandPalette";
 import {
   EditorPane,
   type EditorCommand,
   type EditorPaneHandle,
 } from "./components/EditorPane";
 import type { MarkdownPreviewHandle } from "./components/MarkdownPreview";
+import { ModalFocusLayer } from "./components/ModalFocusLayer";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TooltipLayer } from "./components/TooltipLayer";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
+import {
+  matchesShortcut,
+  nextEnabledIndex,
+  tabIndexForShortcut,
+  type AppCommand,
+} from "./lib/keyboard";
 import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
 import { DEFAULT_PREVIEW_MODE, nextPreviewMode } from "./lib/previewMode";
 import {
@@ -186,6 +194,7 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [appSubmenu, setAppSubmenu] = useState<AppSubmenu | null>(null);
   const [recentMenuOpen, setRecentMenuOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tabScrollState, setTabScrollState] = useState({
@@ -220,12 +229,15 @@ function App() {
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabListItemsRef = useRef<HTMLDivElement>(null);
   const tabListInputRef = useRef<HTMLInputElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
   const firstTabContextMenuItemRef = useRef<HTMLButtonElement>(null);
   const cancelCloseButtonRef = useRef<HTMLButtonElement>(null);
   const keepExternalChangesButtonRef = useRef<HTMLButtonElement>(null);
   const maximizeButtonRef = useRef<HTMLButtonElement>(null);
+  const tabListReturnFocusRef = useRef<HTMLElement | null>(null);
+  const focusPrimaryRef = useRef<() => void>(() => undefined);
   const dismissedExternalContentRef = useRef<Map<string, string>>(new Map());
   const diskSyncInFlightRef = useRef<Set<string>>(new Set());
   const pendingExternalReloadRef = useRef(pendingExternalReload);
@@ -364,22 +376,37 @@ function App() {
     [showError],
   );
 
-  const closeTabList = useCallback(() => {
+  const closeTabList = useCallback((restoreFocus = false) => {
     setTabListOpen(false);
     setTabListQuery("");
+    if (restoreFocus) {
+      const target = tabListReturnFocusRef.current;
+      window.requestAnimationFrame(() => {
+        if (target?.isConnected) {
+          target.focus();
+        } else {
+          menuButtonRef.current?.focus();
+        }
+      });
+    }
+    tabListReturnFocusRef.current = null;
   }, []);
 
-  const openTabListAt = useCallback((clientX: number, clientY: number) => {
-    const menuWidth = 360;
-    setMenuOpen(false);
-    setContextMenu(null);
-    setTabListQuery("");
-    setTabListPosition({
-      x: Math.max(8, Math.min(clientX, window.innerWidth - menuWidth - 8)),
-      y: Math.max(40, Math.min(clientY, window.innerHeight - 160)),
-    });
-    setTabListOpen(true);
-  }, []);
+  const openTabListAt = useCallback(
+    (clientX: number, clientY: number, trigger: HTMLElement | null = null) => {
+      const menuWidth = 360;
+      tabListReturnFocusRef.current = trigger;
+      setMenuOpen(false);
+      setContextMenu(null);
+      setTabListQuery("");
+      setTabListPosition({
+        x: Math.max(8, Math.min(clientX, window.innerWidth - menuWidth - 8)),
+        y: Math.max(40, Math.min(clientY, window.innerHeight - 160)),
+      });
+      setTabListOpen(true);
+    },
+    [],
+  );
 
   const updateTabScrollState = useCallback(() => {
     const strip = tabStripRef.current;
@@ -441,6 +468,10 @@ function App() {
           : null;
         target?.scrollIntoView({ block: "nearest", inline: "nearest" });
         updateTabScrollState();
+        const active = document.activeElement;
+        if (!active || active === document.body) {
+          focusPrimaryRef.current();
+        }
       });
     },
     [closeTabList, updateTabScrollState],
@@ -749,16 +780,28 @@ function App() {
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (recentMenuOpen) {
-          setRecentMenuOpen(false);
-        } else if (appSubmenu) {
-          setAppSubmenu(null);
-        } else {
-          setMenuOpen(false);
-        }
+      if (event.key !== "Escape") {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const activeSubmenu =
+        document.activeElement instanceof Element
+          ? document.activeElement.closest<HTMLElement>(".app-submenu")
+          : null;
+      const parentTrigger =
+        activeSubmenu?.parentElement?.querySelector<HTMLButtonElement>(
+          ":scope > .menu-parent-trigger",
+        ) ?? null;
+      if (recentMenuOpen) {
+        setRecentMenuOpen(false);
+        window.requestAnimationFrame(() => parentTrigger?.focus());
+      } else if (appSubmenu) {
+        setAppSubmenu(null);
+        window.requestAnimationFrame(() => parentTrigger?.focus());
+      } else {
+        setMenuOpen(false);
+        window.requestAnimationFrame(() => menuButtonRef.current?.focus());
       }
     };
 
@@ -776,29 +819,6 @@ function App() {
       setRecentMenuOpen(false);
     }
   }, [appSubmenu]);
-
-  useEffect(() => {
-    if (!aboutOpen) {
-      return;
-    }
-
-    const frame = requestAnimationFrame(() => {
-      aboutCloseButtonRef.current?.focus();
-    });
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setAboutOpen(false);
-      }
-    };
-    window.addEventListener("keydown", closeOnEscape, true);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", closeOnEscape, true);
-    };
-  }, [aboutOpen]);
 
   useEffect(() => {
     if (!tabListOpen) {
@@ -859,7 +879,7 @@ function App() {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        closeTabList();
+        closeTabList(true);
       }
     };
     const closeList = () => closeTabList();
@@ -992,7 +1012,24 @@ function App() {
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        closeContextMenu();
+        event.preventDefault();
+        event.stopPropagation();
+        const tabId = contextMenu.tabId;
+        setContextMenu(null);
+        window.requestAnimationFrame(() => {
+          const tab = tabStripRef.current
+            ? Array.from(
+                tabStripRef.current.querySelectorAll<HTMLElement>(
+                  "[data-tab-id]",
+                ),
+              ).find((element) => element.dataset.tabId === tabId)
+            : null;
+          if (tab?.isConnected) {
+            tab.focus();
+          } else {
+            focusPrimaryRef.current();
+          }
+        });
       }
     };
 
@@ -1851,6 +1888,7 @@ function App() {
     if (currentTabs.length === 0) {
       return;
     }
+    const fromTabStrip = tabStripRef.current?.contains(document.activeElement);
     const currentIndex = currentTabs.findIndex(
       (tab) => tab.id === activeTabIdRef.current,
     );
@@ -1858,7 +1896,58 @@ function App() {
       currentIndex < 0
         ? 0
         : (currentIndex + direction + currentTabs.length) % currentTabs.length;
-    setActiveTabId(currentTabs[nextIndex].id);
+    const nextId = currentTabs[nextIndex].id;
+    setActiveTabId(nextId);
+    if (fromTabStrip) {
+      window.requestAnimationFrame(() => {
+        const tab = tabStripRef.current
+          ? Array.from(
+              tabStripRef.current.querySelectorAll<HTMLElement>(
+                "[data-tab-id]",
+              ),
+            ).find((element) => element.dataset.tabId === nextId)
+          : null;
+        tab?.focus();
+      });
+    }
+  }, []);
+
+  const selectTabByIndex = useCallback((index: number) => {
+    const currentTabs = tabsRef.current;
+    const tab = currentTabs[index];
+    if (!tab) {
+      return;
+    }
+    const fromTabStrip = tabStripRef.current?.contains(document.activeElement);
+    setActiveTabId(tab.id);
+    if (fromTabStrip) {
+      window.requestAnimationFrame(() => {
+        const target = tabStripRef.current
+          ? Array.from(
+              tabStripRef.current.querySelectorAll<HTMLElement>(
+                "[data-tab-id]",
+              ),
+            ).find((element) => element.dataset.tabId === tab.id)
+          : null;
+        target?.focus();
+      });
+    }
+  }, []);
+
+  const moveActiveTab = useCallback((direction: -1 | 1) => {
+    setTabs((current) => {
+      const index = current.findIndex(
+        (tab) => tab.id === activeTabIdRef.current,
+      );
+      const targetIndex = index + direction;
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
+        return current;
+      }
+      const next = [...current];
+      const [tab] = next.splice(index, 1);
+      next.splice(targetIndex, 0, tab);
+      return next;
+    });
   }, []);
 
   const openVimFile = useCallback(
@@ -1917,7 +2006,7 @@ function App() {
   }, []);
 
   const commitTabRename = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, restoreFocus = false) => {
       const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
       const nextName = renameDraft.trim();
       if (!tab || !nextName || nextName === tab.name) {
@@ -1950,6 +2039,18 @@ function App() {
           setSettingsFilePath(nextPath);
         }
         cancelTabRename();
+        if (restoreFocus) {
+          window.requestAnimationFrame(() => {
+            const target = tabStripRef.current
+              ? Array.from(
+                  tabStripRef.current.querySelectorAll<HTMLElement>(
+                    "[data-tab-id]",
+                  ),
+                ).find((element) => element.dataset.tabId === tabId)
+              : null;
+            target?.focus();
+          });
+        }
       } catch (error) {
         showError(`Could not rename ${tab.name}: ${String(error)}`);
       }
@@ -2011,194 +2112,6 @@ function App() {
     setIsResizing(false);
   };
 
-  useEffect(() => {
-    if (pendingCloseTabIds.length === 0) {
-      return;
-    }
-
-    const frame = requestAnimationFrame(() => {
-      cancelCloseButtonRef.current?.focus();
-    });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        cancelPendingClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [cancelPendingClose, pendingCloseTabIds]);
-
-  useEffect(() => {
-    if (!pendingExternalReload) {
-      return;
-    }
-
-    const frame = requestAnimationFrame(() => {
-      keepExternalChangesButtonRef.current?.focus();
-    });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        cancelExternalReload();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [cancelExternalReload, pendingExternalReload]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (pendingCloseTabIds.length > 0 || pendingExternalReload) {
-        return;
-      }
-      if (
-        event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "z"
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleWordWrap();
-        return;
-      }
-      const modifier = event.ctrlKey || event.metaKey;
-      if (!modifier) {
-        if (event.key === "F2" && activeTabIdRef.current) {
-          event.preventDefault();
-          event.stopPropagation();
-          beginTabRename(activeTabIdRef.current);
-          return;
-        }
-        if (event.key === "F5" && activeTabIdRef.current) {
-          const active = tabsRef.current.find(
-            (candidate) => candidate.id === activeTabIdRef.current,
-          );
-          if (active?.path) {
-            event.preventDefault();
-            event.stopPropagation();
-            void syncTabWithDisk(active.id, { manual: true });
-            return;
-          }
-        }
-        const target = event.target;
-        if (
-          target instanceof HTMLElement &&
-          target.classList.contains("pane-divider")
-        ) {
-          const decrease = compactLayout
-            ? event.key === "ArrowUp"
-            : event.key === "ArrowLeft";
-          const increase = compactLayout
-            ? event.key === "ArrowDown"
-            : event.key === "ArrowRight";
-          const delta = decrease ? -0.02 : increase ? 0.02 : 0;
-
-          if (delta !== 0) {
-            event.preventDefault();
-            event.stopPropagation();
-            setSplitPercent((current) =>
-              clamp(current + delta, MIN_SPLIT, MAX_SPLIT),
-            );
-          } else if (event.key === "Home") {
-            event.preventDefault();
-            event.stopPropagation();
-            setSplitPercent(0.5);
-          }
-        }
-        return;
-      }
-
-      const editorTextFocused =
-        event.target instanceof Element &&
-        Boolean(event.target.closest(".cm-content"));
-      if (
-        !editorTextFocused &&
-        !event.altKey &&
-        !event.shiftKey &&
-        (event.key.toLowerCase() === "f" || event.key.toLowerCase() === "g")
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-
-      const zoomIn =
-        event.key === "+" || event.key === "=" || event.code === "NumpadAdd";
-      const zoomOut =
-        event.key === "-" ||
-        event.key === "_" ||
-        event.code === "NumpadSubtract";
-      const resetZoom = event.key === "0" || event.code === "Numpad0";
-
-      if (event.shiftKey && event.key.toLowerCase() === "l") {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleLineNumbers();
-      } else if (zoomIn) {
-        event.preventDefault();
-        event.stopPropagation();
-        changeZoom(ZOOM_STEP);
-      } else if (zoomOut) {
-        event.preventDefault();
-        event.stopPropagation();
-        changeZoom(-ZOOM_STEP);
-      } else if (resetZoom) {
-        event.preventDefault();
-        event.stopPropagation();
-        setZoomLevel(1);
-      } else if (event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        const id = activeTabIdRef.current;
-        if (id) {
-          void saveTab(id, event.shiftKey);
-        }
-      } else if (event.key.toLowerCase() === "o") {
-        event.preventDefault();
-        void openFilePicker();
-      } else if (event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        createNewTab();
-      } else if (event.key === ",") {
-        event.preventDefault();
-        setSettingsOpen(true);
-      } else if (event.key.toLowerCase() === "w") {
-        event.preventDefault();
-        if (activeTabIdRef.current) {
-          closeTab(activeTabIdRef.current);
-        }
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [
-    changeZoom,
-    beginTabRename,
-    closeTab,
-    compactLayout,
-    createNewTab,
-    openFilePicker,
-    pendingCloseTabIds,
-    pendingExternalReload,
-    saveTab,
-    syncTabWithDisk,
-    toggleLineNumbers,
-    toggleWordWrap,
-  ]);
-
   const onBrowserDrop = async (event: React.DragEvent) => {
     if (!event.dataTransfer.files.length) {
       return;
@@ -2229,6 +2142,30 @@ function App() {
     [activeColumn, activeLine],
   );
 
+  const showTabContextMenu = useCallback(
+    (tabId: string, clientX: number, clientY: number) => {
+      const menuWidth = 214;
+      const menuHeight = 330;
+      setMenuOpen(false);
+      setCommandPaletteOpen(false);
+      setActiveTabId(tabId);
+      setContextMenu({
+        x: Math.max(8, Math.min(clientX, innerWidth - menuWidth - 8)),
+        y: Math.max(8, Math.min(clientY, innerHeight - menuHeight - 8)),
+        tabId,
+      });
+    },
+    [],
+  );
+
+  const openTabContextMenuForElement = useCallback(
+    (tabId: string, element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      showTabContextMenu(tabId, rect.left + 12, rect.bottom + 4);
+    },
+    [showTabContextMenu],
+  );
+
   const openContextMenu = (event: React.MouseEvent) => {
     const target = event.target;
     if (!(target instanceof Element)) {
@@ -2251,15 +2188,7 @@ function App() {
       return;
     }
 
-    const menuWidth = 214;
-    const menuHeight = 330;
-    setMenuOpen(false);
-    setActiveTabId(tabId);
-    setContextMenu({
-      x: Math.max(8, Math.min(event.clientX, innerWidth - menuWidth - 8)),
-      y: Math.max(8, Math.min(event.clientY, innerHeight - menuHeight - 8)),
-      tabId,
-    });
+    showTabContextMenu(tabId, event.clientX, event.clientY);
   };
 
   const onTabContextAction = useCallback(
@@ -2311,7 +2240,22 @@ function App() {
         void syncTabWithDisk(tabId, { manual: true });
       } else if (action === "rename") {
         beginTabRename(tabId);
+        return;
       }
+      window.requestAnimationFrame(() => {
+        const target = tabStripRef.current
+          ? Array.from(
+              tabStripRef.current.querySelectorAll<HTMLElement>(
+                "[data-tab-id]",
+              ),
+            ).find((element) => element.dataset.tabId === tabId)
+          : null;
+        if (target?.isConnected) {
+          target.focus();
+        } else {
+          focusPrimaryRef.current();
+        }
+      });
     },
     [beginTabRename, closeTab, requestCloseTabs, showError, syncTabWithDisk],
   );
@@ -2331,18 +2275,18 @@ function App() {
       closeTabList();
       setContextMenu(null);
       setMenuOpen(false);
-      void showWindowSystemMenu().catch((error) => {
+      void showWindowSystemMenu(false).catch((error) => {
         showError(`Could not open the window menu: ${String(error)}`);
       });
     },
     [closeTabList, showError],
   );
 
-  const minimizeAppWindow = () => {
+  const minimizeAppWindow = useCallback(() => {
     void minimizeWindow().catch((error) => {
       showError(`Could not minimize window: ${String(error)}`);
     });
-  };
+  }, [showError]);
 
   const toggleAppWindowMaximized = useCallback(() => {
     void toggleMaximizeWindow()
@@ -2387,11 +2331,11 @@ function App() {
     };
   }, [showError, toggleAppWindowMaximized]);
 
-  const closeApp = () => {
+  const closeApp = useCallback(() => {
     void closeAppWindow().catch((error) => {
       showError(`Could not close window: ${String(error)}`);
     });
-  };
+  }, [showError]);
 
   const previewable = activeTab ? isMarkdownFile(activeTab.name) : false;
   const effectivePreviewMode: PreviewMode = previewable ? previewMode : "off";
@@ -2409,41 +2353,46 @@ function App() {
   const contextMenuTab = contextMenu
     ? (tabs.find((tab) => tab.id === contextMenu.tabId) ?? null)
     : null;
-  const editorMenuItems: Array<{
-    command: EditorCommand;
-    label: string;
-    shortcut: string;
-  }> = [
-    { command: "undo", label: text.undo, shortcut: "Ctrl+Z" },
-    { command: "redo", label: text.redo, shortcut: "Ctrl+Y" },
-    { command: "find", label: text.findReplace, shortcut: "Ctrl+F" },
-    { command: "goToLine", label: text.goToLine, shortcut: "Ctrl+G" },
-    {
-      command: "toggleComment",
-      label: text.toggleLineComment,
-      shortcut: "Ctrl+/",
-    },
-    {
-      command: "duplicateLine",
-      label: text.duplicateLine,
-      shortcut: "Shift+Alt+Down",
-    },
-    {
-      command: "moveLineUp",
-      label: text.moveLineUp,
-      shortcut: "Alt+Up",
-    },
-    {
-      command: "moveLineDown",
-      label: text.moveLineDown,
-      shortcut: "Alt+Down",
-    },
-    {
-      command: "deleteLine",
-      label: text.deleteLine,
-      shortcut: "Ctrl+Shift+K",
-    },
-  ];
+  const editorMenuItems = useMemo<
+    Array<{
+      command: EditorCommand;
+      label: string;
+      shortcut: string;
+    }>
+  >(
+    () => [
+      { command: "undo", label: text.undo, shortcut: "Ctrl+Z" },
+      { command: "redo", label: text.redo, shortcut: "Ctrl+Y" },
+      { command: "find", label: text.findReplace, shortcut: "Ctrl+F" },
+      { command: "goToLine", label: text.goToLine, shortcut: "Ctrl+G" },
+      {
+        command: "toggleComment",
+        label: text.toggleLineComment,
+        shortcut: "Ctrl+/",
+      },
+      {
+        command: "duplicateLine",
+        label: text.duplicateLine,
+        shortcut: "Shift+Alt+Down",
+      },
+      {
+        command: "moveLineUp",
+        label: text.moveLineUp,
+        shortcut: "Alt+Up",
+      },
+      {
+        command: "moveLineDown",
+        label: text.moveLineDown,
+        shortcut: "Alt+Down",
+      },
+      {
+        command: "deleteLine",
+        label: text.deleteLine,
+        shortcut: "Ctrl+Shift+K",
+      },
+    ],
+    [text],
+  );
   const buildTimeLabel = useMemo(() => {
     const date = new Date(__BUILD_TIME__);
     if (Number.isNaN(date.getTime())) {
@@ -2454,14 +2403,821 @@ function App() {
       timeStyle: "short",
     });
   }, [uiLanguage]);
-  const closeApplicationMenu = () => {
+  const closeApplicationMenu = useCallback(() => {
     setRecentMenuOpen(false);
     setAppSubmenu(null);
     setMenuOpen(false);
-  };
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (
+        !active ||
+        active === document.body ||
+        (active instanceof Element && active.closest(".app-menu"))
+      ) {
+        focusPrimaryRef.current();
+      }
+    });
+  }, []);
   const runEditorCommand = (command: EditorCommand) => {
     closeApplicationMenu();
     editorPaneRef.current?.runCommand(command);
+  };
+  const focusPrimary = useCallback(() => {
+    if (editorPaneRef.current) {
+      editorPaneRef.current.focus();
+      return;
+    }
+    if (previewRef.current) {
+      previewRef.current.focus();
+      return;
+    }
+    const preview = document.querySelector<HTMLElement>(".markdown-preview");
+    if (preview) {
+      preview.focus();
+      return;
+    }
+    menuButtonRef.current?.focus();
+  }, []);
+  focusPrimaryRef.current = focusPrimary;
+
+  const focusActiveTabOrMenu = useCallback(() => {
+    const tabId = activeTabIdRef.current;
+    const tab = tabId
+      ? Array.from(
+          tabStripRef.current?.querySelectorAll<HTMLElement>(".tab") ?? [],
+        ).find((element) => element.dataset.tabId === tabId)
+      : null;
+    if (tab) {
+      tab.focus();
+    } else {
+      menuButtonRef.current?.focus();
+    }
+  }, []);
+
+  const cycleFocus = useCallback(
+    (direction: 1 | -1) => {
+      const regions: Array<{
+        contains: (element: Element | null) => boolean;
+        focus: () => void;
+      }> = [];
+      const header = document.querySelector<HTMLElement>(".top-bar");
+      if (header) {
+        regions.push({
+          contains: (element) => Boolean(element && header.contains(element)),
+          focus: focusActiveTabOrMenu,
+        });
+      }
+      const editor = document.querySelector<HTMLElement>(".editor-pane");
+      if (editor && editorPaneRef.current) {
+        regions.push({
+          contains: (element) => Boolean(element && editor.contains(element)),
+          focus: () => editorPaneRef.current?.focus(),
+        });
+      }
+      const divider = document.querySelector<HTMLElement>(".pane-divider");
+      if (divider) {
+        regions.push({
+          contains: (element) => element === divider,
+          focus: () => divider.focus(),
+        });
+      }
+      const preview = document.querySelector<HTMLElement>(".preview-pane");
+      if (preview) {
+        regions.push({
+          contains: (element) => Boolean(element && preview.contains(element)),
+          focus: () => {
+            if (previewRef.current) {
+              previewRef.current.focus();
+            } else {
+              document.querySelector<HTMLElement>(".markdown-preview")?.focus();
+            }
+          },
+        });
+      }
+      if (regions.length === 0) {
+        return;
+      }
+      const active = document.activeElement;
+      const current = regions.findIndex((region) => region.contains(active));
+      const next =
+        current < 0
+          ? direction > 0
+            ? 0
+            : regions.length - 1
+          : (current + direction + regions.length) % regions.length;
+      regions[next]?.focus();
+    },
+    [focusActiveTabOrMenu],
+  );
+
+  const openTabListFromKeyboard = useCallback(() => {
+    const activeTabElement =
+      tabStripRef.current?.querySelector<HTMLElement>(".tab.is-active");
+    const anchor =
+      activeTabElement ??
+      document.querySelector<HTMLElement>(".tab-list-button") ??
+      menuButtonRef.current;
+    const rect = anchor?.getBoundingClientRect();
+    const x = rect ? rect.right - 360 : 8;
+    const y = rect ? rect.bottom + 4 : 40;
+    const returnFocus =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : anchor;
+    openTabListAt(x, y, returnFocus);
+  }, [openTabListAt]);
+
+  const openWindowMenuFromKeyboard = useCallback(() => {
+    if (!isTauriRuntime) {
+      return;
+    }
+    void showWindowSystemMenu(true).catch((error) => {
+      showError(`Could not open the window menu: ${String(error)}`);
+    });
+  }, [showError]);
+
+  const activeTabIndex = activeTabId
+    ? tabs.findIndex((tab) => tab.id === activeTabId)
+    : -1;
+  const appCommands = useMemo<AppCommand[]>(() => {
+    const commands: AppCommand[] = [
+      {
+        id: "app.menu",
+        category: "view",
+        label: text.openApplicationMenu,
+        shortcut: "F10",
+        keywords: "menu file edit tools",
+        run: () => {
+          closeTabList();
+          setContextMenu(null);
+          setCommandPaletteOpen(false);
+          setAppSubmenu(null);
+          setMenuOpen(true);
+        },
+      },
+      {
+        id: "view.commandPalette",
+        category: "tools",
+        label: text.commandPalette,
+        shortcut: "Ctrl+Shift+P",
+        aliases: ["F1"],
+        keywords: "command palette search actions",
+        run: () => {
+          closeApplicationMenu();
+          closeTabList();
+          setContextMenu(null);
+          setCommandPaletteOpen(true);
+        },
+      },
+      {
+        id: "file.open",
+        category: "file",
+        label: text.openFile,
+        shortcut: "Ctrl+O",
+        keywords: "browse folder",
+        run: () => void openFilePicker(),
+      },
+      {
+        id: "file.new",
+        category: "file",
+        label: text.newFile,
+        shortcut: "Ctrl+N",
+        keywords: "new tab untitled create",
+        run: createNewTab,
+      },
+      {
+        id: "file.save",
+        category: "file",
+        label: text.save,
+        shortcut: "Ctrl+S",
+        enabled: Boolean(activeTab),
+        run: () => {
+          if (activeTabIdRef.current) {
+            void saveTab(activeTabIdRef.current);
+          }
+        },
+      },
+      {
+        id: "file.saveAs",
+        category: "file",
+        label: text.saveAs,
+        shortcut: "Ctrl+Shift+S",
+        enabled: Boolean(activeTab),
+        run: () => {
+          if (activeTabIdRef.current) {
+            void saveTab(activeTabIdRef.current, true);
+          }
+        },
+      },
+      {
+        id: "file.saveAll",
+        category: "file",
+        label: text.saveAll,
+        enabled: tabs.length > 0,
+        run: () => void saveAllTabs(),
+      },
+      {
+        id: "file.reload",
+        category: "file",
+        label: text.reloadFromDisk,
+        shortcut: "F5",
+        enabled: Boolean(activeTab?.path),
+        run: () => {
+          if (activeTabIdRef.current) {
+            void syncTabWithDisk(activeTabIdRef.current, { manual: true });
+          }
+        },
+      },
+      {
+        id: "file.close",
+        category: "file",
+        label: text.closeTab,
+        shortcut: "Ctrl+W",
+        enabled: Boolean(activeTab),
+        run: () => {
+          if (activeTabIdRef.current) {
+            closeTab(activeTabIdRef.current);
+          }
+        },
+      },
+      {
+        id: "tabs.openList",
+        category: "tabs",
+        label: text.openTabsList,
+        shortcut: "Ctrl+P",
+        enabled: tabs.length > 0,
+        keywords: "quick open switch search tabs",
+        run: openTabListFromKeyboard,
+      },
+      {
+        id: "tabs.next",
+        category: "tabs",
+        label: text.nextTab,
+        shortcut: "Ctrl+PageDown",
+        aliases: ["Ctrl+Tab", "Alt+PageDown"],
+        enabled: tabs.length > 1,
+        run: () => stepActiveTab(1),
+      },
+      {
+        id: "tabs.previous",
+        category: "tabs",
+        label: text.previousTab,
+        shortcut: "Ctrl+PageUp",
+        aliases: ["Ctrl+Shift+Tab", "Alt+PageUp"],
+        enabled: tabs.length > 1,
+        run: () => stepActiveTab(-1),
+      },
+      {
+        id: "tabs.moveLeft",
+        category: "tabs",
+        label: text.moveTabLeft,
+        shortcut: "Ctrl+Shift+PageUp",
+        aliases: ["Ctrl+Alt+PageUp"],
+        enabled: activeTabIndex > 0,
+        run: () => moveActiveTab(-1),
+      },
+      {
+        id: "tabs.moveRight",
+        category: "tabs",
+        label: text.moveTabRight,
+        shortcut: "Ctrl+Shift+PageDown",
+        aliases: ["Ctrl+Alt+PageDown"],
+        enabled: activeTabIndex >= 0 && activeTabIndex < tabs.length - 1,
+        run: () => moveActiveTab(1),
+      },
+      {
+        id: "tabs.rename",
+        category: "tabs",
+        label: text.rename,
+        shortcut: "F2",
+        enabled: Boolean(activeTab),
+        run: () => {
+          if (activeTabIdRef.current) {
+            beginTabRename(activeTabIdRef.current);
+          }
+        },
+      },
+      {
+        id: "tabs.closeOthers",
+        category: "tabs",
+        label: text.closeOtherTabs,
+        enabled: Boolean(activeTab) && tabs.length > 1,
+        run: () => {
+          const current = tabsRef.current;
+          requestCloseTabs(
+            current
+              .filter((tab) => tab.id !== activeTabIdRef.current)
+              .map((tab) => tab.id),
+          );
+        },
+      },
+      {
+        id: "tabs.closeRight",
+        category: "tabs",
+        label: text.closeTabsRight,
+        enabled: activeTabIndex >= 0 && activeTabIndex < tabs.length - 1,
+        run: () => {
+          requestCloseTabs(
+            tabsRef.current.slice(activeTabIndex + 1).map((tab) => tab.id),
+          );
+        },
+      },
+      {
+        id: "tabs.closeSaved",
+        category: "tabs",
+        label: text.closeSavedTabs,
+        enabled: tabs.some((tab) => !isDirty(tab)),
+        run: () => {
+          requestCloseTabs(
+            tabsRef.current.filter((tab) => !isDirty(tab)).map((tab) => tab.id),
+          );
+        },
+      },
+      {
+        id: "tabs.copyPath",
+        category: "tabs",
+        label: text.copyFullPath,
+        enabled: Boolean(activeTab?.path),
+        run: () => {
+          if (activeTab?.path) {
+            void copyText(displayPath(activeTab.path)).catch((error) => {
+              showError(`Could not copy the file path: ${String(error)}`);
+            });
+          }
+        },
+      },
+      {
+        id: "tabs.openFolder",
+        category: "tabs",
+        label: text.openContainingFolder,
+        enabled: Boolean(activeTab?.path),
+        run: () => {
+          if (activeTab?.path) {
+            void revealFile(activeTab.path).catch((error) => {
+              showError(
+                `Could not open the containing folder: ${String(error)}`,
+              );
+            });
+          }
+        },
+      },
+      {
+        id: "view.toggleLineNumbers",
+        category: "view",
+        label: editorSettings.lineNumbers
+          ? text.hideLineNumbers
+          : text.showLineNumbers,
+        shortcut: TOGGLE_LINE_NUMBERS_SHORTCUT,
+        keywords: "gutter line numbers",
+        run: toggleLineNumbers,
+      },
+      {
+        id: "view.toggleWordWrap",
+        category: "view",
+        label: editorSettings.wordWrap
+          ? text.disableWordWrap
+          : text.enableWordWrap,
+        shortcut: TOGGLE_WORD_WRAP_SHORTCUT,
+        run: toggleWordWrap,
+      },
+      {
+        id: "view.toggleTheme",
+        category: "view",
+        label: themeMode === "dark" ? text.useLightTheme : text.useDarkTheme,
+        keywords: "theme dark light appearance",
+        run: toggleThemeMode,
+      },
+      {
+        id: "view.cyclePreview",
+        category: "view",
+        label: text.cyclePreviewMode,
+        shortcut: "Ctrl+Shift+M",
+        enabled: previewable,
+        keywords: "markdown split preview off",
+        run: () => setPreviewMode((current) => nextPreviewMode(current)),
+      },
+      {
+        id: "view.focusEditor",
+        category: "view",
+        label: text.focusEditor,
+        enabled: Boolean(activeTab) && effectivePreviewMode !== "previewOnly",
+        run: () => editorPaneRef.current?.focus(),
+      },
+      {
+        id: "view.focusPreview",
+        category: "view",
+        label: text.focusPreview,
+        enabled: showPreview,
+        run: () => {
+          if (previewRef.current) {
+            previewRef.current.focus();
+          } else {
+            document.querySelector<HTMLElement>(".markdown-preview")?.focus();
+          }
+        },
+      },
+      {
+        id: "view.focusDivider",
+        category: "view",
+        label: text.focusSplitDivider,
+        enabled: effectivePreviewMode === "split",
+        run: () => {
+          document.querySelector<HTMLElement>(".pane-divider")?.focus();
+        },
+      },
+      {
+        id: "view.focusNext",
+        category: "view",
+        label: text.focusNextRegion,
+        shortcut: "F6",
+        keywords: "cycle next region panel",
+        run: () => cycleFocus(1),
+      },
+      {
+        id: "view.focusPrevious",
+        category: "view",
+        label: text.focusPreviousRegion,
+        shortcut: "Shift+F6",
+        keywords: "cycle previous region panel",
+        run: () => cycleFocus(-1),
+      },
+      {
+        id: "view.zoomIn",
+        category: "view",
+        label: text.zoomIn,
+        shortcut: "Ctrl+=",
+        aliases: ["Ctrl++", "Ctrl+Shift++", "Ctrl+Shift+="],
+        run: () => changeZoom(ZOOM_STEP),
+      },
+      {
+        id: "view.zoomOut",
+        category: "view",
+        label: text.zoomOut,
+        shortcut: "Ctrl+-",
+        aliases: ["Ctrl+Shift+_"],
+        run: () => changeZoom(-ZOOM_STEP),
+      },
+      {
+        id: "view.resetZoom",
+        category: "view",
+        label: text.resetZoom,
+        shortcut: "Ctrl+0",
+        run: () => setZoomLevel(1),
+      },
+      {
+        id: "tools.settings",
+        category: "tools",
+        label: text.settings,
+        shortcut: "Ctrl+,",
+        run: () => {
+          closeApplicationMenu();
+          closeTabList();
+          setSettingsOpen(true);
+        },
+      },
+      {
+        id: "tools.openSettingsJson",
+        category: "tools",
+        label: text.openSettingsJson,
+        run: () => void openSettingsFile(),
+      },
+      {
+        id: "window.systemMenu",
+        category: "window",
+        label: text.openWindowMenu,
+        shortcut: "Alt+Space",
+        enabled: isTauriRuntime,
+        keywords: "move resize system menu",
+        run: openWindowMenuFromKeyboard,
+      },
+      {
+        id: "window.minimize",
+        category: "window",
+        label: text.minimizeWindow,
+        enabled: isTauriRuntime,
+        run: minimizeAppWindow,
+      },
+      {
+        id: "window.maximize",
+        category: "window",
+        label: windowMaximized ? text.restoreWindow : text.maximizeWindow,
+        enabled: isTauriRuntime,
+        run: toggleAppWindowMaximized,
+      },
+      {
+        id: "window.close",
+        category: "window",
+        label: text.closeWindow,
+        enabled: isTauriRuntime,
+        run: closeApp,
+      },
+      {
+        id: "help.about",
+        category: "help",
+        label: text.about,
+        run: () => {
+          closeApplicationMenu();
+          setAboutOpen(true);
+        },
+      },
+    ];
+    return commands;
+  }, [
+    activeTab,
+    activeTabIndex,
+    beginTabRename,
+    changeZoom,
+    closeApp,
+    closeApplicationMenu,
+    closeTabList,
+    closeTab,
+    createNewTab,
+    cycleFocus,
+    editorSettings.lineNumbers,
+    editorSettings.wordWrap,
+    effectivePreviewMode,
+    minimizeAppWindow,
+    moveActiveTab,
+    openFilePicker,
+    openSettingsFile,
+    openTabListFromKeyboard,
+    openWindowMenuFromKeyboard,
+    previewable,
+    requestCloseTabs,
+    saveAllTabs,
+    saveTab,
+    showError,
+    showPreview,
+    stepActiveTab,
+    syncTabWithDisk,
+    tabs,
+    text,
+    themeMode,
+    toggleAppWindowMaximized,
+    toggleLineNumbers,
+    toggleThemeMode,
+    toggleWordWrap,
+    windowMaximized,
+  ]);
+  const paletteCommands: AppCommand[] = [
+    ...appCommands,
+    ...editorMenuItems.map(({ command, label, shortcut }) => ({
+      id: `edit.${command}`,
+      category: "edit" as const,
+      label,
+      shortcut,
+      enabled: Boolean(activeTab) && effectivePreviewMode !== "previewOnly",
+      run: () => {
+        editorPaneRef.current?.runCommand(command);
+      },
+    })),
+  ];
+  const blockingOverlayOpen =
+    menuOpen ||
+    contextMenu !== null ||
+    tabListOpen ||
+    settingsOpen ||
+    aboutOpen ||
+    commandPaletteOpen ||
+    pendingCloseTabIds.length > 0 ||
+    pendingExternalReload !== null ||
+    renamingTabId !== null;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (blockingOverlayOpen || event.isComposing) {
+        return;
+      }
+      const target = event.target;
+      const editorFocused =
+        target instanceof Element && Boolean(target.closest(".cm-content"));
+      const editableFocused =
+        target instanceof HTMLElement &&
+        !editorFocused &&
+        Boolean(
+          target.closest("input, textarea, select, [contenteditable='true']"),
+        );
+      if (
+        !editorFocused &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.ctrlKey || event.metaKey) &&
+        (event.key.toLowerCase() === "f" || event.key.toLowerCase() === "g")
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (
+        editableFocused &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
+        return;
+      }
+
+      if (
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        /^Digit[1-9]$/.test(event.code)
+      ) {
+        const digit = event.code.slice(5);
+        const index = tabIndexForShortcut(digit, tabsRef.current.length);
+        if (index !== null) {
+          event.preventDefault();
+          event.stopPropagation();
+          selectTabByIndex(index);
+          return;
+        }
+      }
+
+      const matched = appCommands.find(
+        (command) =>
+          command.enabled !== false &&
+          command.shortcut !== undefined &&
+          [command.shortcut, ...(command.aliases ?? [])].some((shortcut) =>
+            matchesShortcut(event, shortcut),
+          ),
+      );
+      if (!matched) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      void matched.run();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [appCommands, blockingOverlayOpen, selectTabByIndex]);
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    const active =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (!active) {
+      return;
+    }
+    if (event.key === "F10" && event.currentTarget.id === "application-menu") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeApplicationMenu();
+      window.requestAnimationFrame(() => menuButtonRef.current?.focus());
+      return;
+    }
+    const scope = active.closest<HTMLElement>("[role='menu']");
+    if (!scope || !event.currentTarget.contains(scope)) {
+      return;
+    }
+    const items = Array.from(
+      scope.querySelectorAll<HTMLButtonElement>("[role='menuitem']"),
+    ).filter(
+      (item) =>
+        item.closest("[role='menu']") === scope &&
+        !item.disabled &&
+        item.getClientRects().length > 0,
+    );
+    const current = items.indexOf(active as HTMLButtonElement);
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = nextEnabledIndex(
+        current,
+        event.key === "ArrowDown" ? 1 : -1,
+        items.map((item) => ({ disabled: item.disabled })),
+      );
+      if (next >= 0) {
+        items[next].focus();
+      }
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = nextEnabledIndex(
+        -1,
+        event.key === "Home" ? 1 : -1,
+        items.map((item) => ({ disabled: item.disabled })),
+      );
+      if (next >= 0) {
+        items[next].focus();
+      }
+    } else if (
+      event.key === "ArrowRight" &&
+      active.getAttribute("aria-haspopup") === "menu"
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (active.getAttribute("aria-expanded") !== "true") {
+        active.click();
+      }
+      window.requestAnimationFrame(() => {
+        const submenu = active.parentElement?.querySelector<HTMLElement>(
+          ":scope > .app-submenu, :scope > .recent-files-menu",
+        );
+        const first = submenu
+          ? Array.from(
+              submenu.querySelectorAll<HTMLButtonElement>(
+                "[role='menuitem']:not([disabled])",
+              ),
+            ).find(
+              (item) =>
+                item.closest("[role='menu']") === submenu &&
+                item.getClientRects().length > 0,
+            )
+          : null;
+        first?.focus();
+      });
+    } else if (event.key === "ArrowLeft" && active.closest(".app-submenu")) {
+      event.preventDefault();
+      event.stopPropagation();
+      const submenu = active.closest<HTMLElement>(".app-submenu");
+      const trigger = submenu?.parentElement?.querySelector<HTMLButtonElement>(
+        ":scope > .menu-parent-trigger",
+      );
+      trigger?.click();
+      window.requestAnimationFrame(() => trigger?.focus());
+    }
+  };
+
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    tabIndex: number,
+  ) => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === "F2") {
+      event.preventDefault();
+      event.stopPropagation();
+      const tab = tabsRef.current[tabIndex];
+      if (tab) {
+        beginTabRename(tab.id);
+      }
+      return;
+    }
+    if (
+      event.key === "ContextMenu" ||
+      (event.shiftKey && event.key === "F10")
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const tab = tabsRef.current[tabIndex];
+      if (tab) {
+        openTabContextMenuForElement(tab.id, event.currentTarget);
+      }
+      return;
+    }
+    const count = tabsRef.current.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (tabIndex + 1) % count;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (tabIndex - 1 + count) % count;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = count - 1;
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      selectTabByIndex(tabIndex);
+      return;
+    }
+    if (nextIndex !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      selectTabByIndex(nextIndex);
+    }
+  };
+
+  const moveTabListFocus = (direction: 1 | -1, edge?: "first" | "last") => {
+    const items = Array.from(
+      tabListItemsRef.current?.querySelectorAll<HTMLButtonElement>(
+        ".tab-list-item",
+      ) ?? [],
+    );
+    if (items.length === 0) {
+      return;
+    }
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      edge === "first"
+        ? 0
+        : edge === "last"
+          ? items.length - 1
+          : current < 0
+            ? direction > 0
+              ? 0
+              : items.length - 1
+            : (current + direction + items.length) % items.length;
+    items[next]?.focus();
   };
 
   return (
@@ -2494,6 +3250,7 @@ function App() {
           <button
             className="topbar-button"
             type="button"
+            ref={menuButtonRef}
             onClick={() => {
               closeTabList();
               if (menuOpen) {
@@ -2508,6 +3265,7 @@ function App() {
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-controls="application-menu"
+            aria-keyshortcuts="F10"
           >
             <Menu size={17} strokeWidth={1.8} />
           </button>
@@ -2518,6 +3276,7 @@ function App() {
               id="application-menu"
               role="menu"
               aria-label={text.applicationMenu}
+              onKeyDown={handleMenuKeyDown}
             >
               <div className="menu-parent">
                 <button
@@ -2553,6 +3312,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Control+O"
                       onClick={() => {
                         closeApplicationMenu();
                         void openFilePicker();
@@ -2565,6 +3325,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Control+N"
                       onClick={() => {
                         closeApplicationMenu();
                         createNewTab();
@@ -2632,6 +3393,7 @@ function App() {
                       type="button"
                       role="menuitem"
                       disabled={!activeTab}
+                      aria-keyshortcuts="Control+S"
                       onClick={() => {
                         closeApplicationMenu();
                         if (activeTab) {
@@ -2647,6 +3409,7 @@ function App() {
                       type="button"
                       role="menuitem"
                       disabled={!activeTab}
+                      aria-keyshortcuts="Control+Shift+S"
                       onClick={() => {
                         closeApplicationMenu();
                         if (activeTab) {
@@ -2662,6 +3425,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Alt+F4"
                       onClick={() => {
                         closeApplicationMenu();
                         closeApp();
@@ -2753,6 +3517,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Control+Shift+L"
                       onClick={() => {
                         closeApplicationMenu();
                         toggleLineNumbers();
@@ -2769,6 +3534,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Alt+Z"
                       onClick={() => {
                         closeApplicationMenu();
                         toggleWordWrap();
@@ -2785,6 +3551,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
+                      aria-keyshortcuts="Control+Comma"
                       onClick={() => {
                         closeApplicationMenu();
                         toggleThemeMode();
@@ -2843,7 +3610,11 @@ function App() {
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            openTabListAt(event.clientX, event.clientY + 4);
+            openTabListAt(
+              event.clientX,
+              event.clientY + 4,
+              event.currentTarget,
+            );
           }}
           data-tooltip={text.scrollTabsLeft}
           aria-label={text.scrollTabsLeft}
@@ -2858,10 +3629,17 @@ function App() {
           onScroll={updateTabScrollState}
           onContextMenu={openWindowSystemMenu}
         >
-          {tabs.map((tab) => (
-            <button
+          {tabs.map((tab, tabIndex) => (
+            <div
               key={tab.id}
               data-tab-id={tab.id}
+              role="tab"
+              aria-selected={tab.id === activeTabId}
+              aria-label={displayPath(tab.path) || tab.name}
+              aria-keyshortcuts="F2 Shift+F10"
+              tabIndex={
+                renamingTabId === tab.id ? -1 : tab.id === activeTabId ? 0 : -1
+              }
               className={`tab ${tab.id === activeTabId ? "is-active" : ""} ${
                 draggedTabId === tab.id ? "is-dragging" : ""
               } ${
@@ -2908,6 +3686,7 @@ function App() {
                   event.preventDefault();
                 }
               }}
+              onKeyDown={(event) => handleTabKeyDown(event, tabIndex)}
               data-tooltip={`${displayPath(tab.path) || tab.name} (${text.dragToReorder}; ${text.middleClickToClose})`}
             >
               <FileText className="tab-file-icon" size={14} strokeWidth={1.7} />
@@ -2924,11 +3703,23 @@ function App() {
                     if (event.key === "Enter") {
                       event.preventDefault();
                       event.stopPropagation();
-                      void commitTabRename(tab.id);
+                      void commitTabRename(tab.id, true);
                     } else if (event.key === "Escape") {
                       event.preventDefault();
                       event.stopPropagation();
                       cancelTabRename();
+                      window.requestAnimationFrame(() => {
+                        const target = tabStripRef.current
+                          ? Array.from(
+                              tabStripRef.current.querySelectorAll<HTMLElement>(
+                                "[data-tab-id]",
+                              ),
+                            ).find(
+                              (element) => element.dataset.tabId === tab.id,
+                            )
+                          : null;
+                        target?.focus();
+                      });
                     }
                   }}
                 />
@@ -2946,10 +3737,10 @@ function App() {
               {isDirty(tab) ? (
                 <span className="tab-dirty-indicator" aria-hidden="true" />
               ) : null}
-              <span
+              <button
+                type="button"
                 className="tab-close"
-                role="button"
-                tabIndex={0}
+                tabIndex={-1}
                 aria-label={`${text.closeTab} ${tab.name}`}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -2964,8 +3755,8 @@ function App() {
                 }}
               >
                 <X size={13} strokeWidth={2} />
-              </span>
-            </button>
+              </button>
+            </div>
           ))}
         </nav>
 
@@ -2984,7 +3775,11 @@ function App() {
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            openTabListAt(event.clientX, event.clientY + 4);
+            openTabListAt(
+              event.clientX,
+              event.clientY + 4,
+              event.currentTarget,
+            );
           }}
           data-tooltip={text.scrollTabsRight}
           aria-label={text.scrollTabsRight}
@@ -3008,13 +3803,21 @@ function App() {
               return;
             }
             const rect = event.currentTarget.getBoundingClientRect();
-            openTabListAt(rect.right - 360, rect.bottom + 4);
+            openTabListAt(
+              rect.right - 360,
+              rect.bottom + 4,
+              event.currentTarget,
+            );
           }}
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
             const rect = event.currentTarget.getBoundingClientRect();
-            openTabListAt(rect.right - 360, rect.bottom + 4);
+            openTabListAt(
+              rect.right - 360,
+              rect.bottom + 4,
+              event.currentTarget,
+            );
           }}
         >
           <ChevronDown size={15} strokeWidth={1.8} />
@@ -3085,6 +3888,7 @@ function App() {
             onClick={createNewTab}
             data-tooltip={text.newFile}
             aria-label={text.newFile}
+            aria-keyshortcuts="Control+N"
           >
             <FilePlus2 size={15} strokeWidth={1.8} />
           </button>
@@ -3096,6 +3900,7 @@ function App() {
             }
             data-tooltip={previewModeTooltip}
             aria-label={previewModeTooltip}
+            aria-keyshortcuts="Control+Shift+M"
           >
             {effectivePreviewMode === "previewOnly" ? (
               <Square size={17} strokeWidth={1.8} />
@@ -3182,6 +3987,9 @@ function App() {
                   tabSize={editorSettings.tabSize}
                   showLineNumbers={editorSettings.lineNumbers}
                   vimMode={editorSettings.vimMode}
+                  autoFocus={
+                    !tabStripRef.current?.contains(document.activeElement)
+                  }
                   onVimModeChange={setVimModeLabel}
                   actions={{
                     save: saveActiveTab,
@@ -3235,6 +4043,30 @@ function App() {
                 onPointerUp={stopDividerResize}
                 onPointerCancel={stopDividerResize}
                 onDoubleClick={() => setSplitPercent(0.5)}
+                onKeyDown={(event) => {
+                  const decrease = compactLayout
+                    ? event.key === "ArrowUp"
+                    : event.key === "ArrowLeft";
+                  const increase = compactLayout
+                    ? event.key === "ArrowDown"
+                    : event.key === "ArrowRight";
+                  if (decrease || increase) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const step = event.shiftKey ? 0.05 : 0.02;
+                    setSplitPercent((current) =>
+                      clamp(
+                        current + (increase ? step : -step),
+                        MIN_SPLIT,
+                        MAX_SPLIT,
+                      ),
+                    );
+                  } else if (event.key === "Home") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setSplitPercent(0.5);
+                  }
+                }}
               />
             ) : null}
             {showPreview ? (
@@ -3256,7 +4088,9 @@ function App() {
                   <MarkdownPreview
                     ref={previewRef}
                     content={activeTab.content}
+                    label={text.preview}
                     onSourceLineClick={syncEditorToPreviewClick}
+                    onEscape={() => editorPaneRef.current?.focus()}
                     sourcePath={activeTab.path}
                     themeMode={themeMode}
                   />
@@ -3275,11 +4109,16 @@ function App() {
               <button
                 className="primary-button"
                 onClick={() => void openFilePicker()}
+                aria-keyshortcuts="Control+O"
               >
                 <FolderOpen size={16} />
                 {text.openFile}
               </button>
-              <button className="secondary-button" onClick={createNewTab}>
+              <button
+                className="secondary-button"
+                onClick={createNewTab}
+                aria-keyshortcuts="Control+N"
+              >
                 <FilePlus2 size={16} />
                 {text.newFile}
               </button>
@@ -3342,9 +4181,10 @@ function App() {
                   selectTabFromList(filteredTabList[0].id);
                 } else if (event.key === "ArrowDown") {
                   event.preventDefault();
-                  tabListRef.current
-                    ?.querySelector<HTMLButtonElement>(".tab-list-item")
-                    ?.focus();
+                  moveTabListFocus(1, "first");
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  moveTabListFocus(-1, "last");
                 }
               }}
             />
@@ -3378,6 +4218,32 @@ function App() {
                   onMouseDown={(event) => {
                     if (event.button === 1) {
                       event.preventDefault();
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      moveTabListFocus(1);
+                    } else if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const items = Array.from(
+                        tabListItemsRef.current?.querySelectorAll<HTMLButtonElement>(
+                          ".tab-list-item",
+                        ) ?? [],
+                      );
+                      if (items[0] === event.currentTarget) {
+                        tabListInputRef.current?.focus();
+                      } else {
+                        moveTabListFocus(-1);
+                      }
+                    } else if (event.key === "Home") {
+                      event.preventDefault();
+                      moveTabListFocus(1, "first");
+                    } else if (event.key === "End") {
+                      event.preventDefault();
+                      moveTabListFocus(-1, "last");
                     }
                   }}
                 >
@@ -3417,6 +4283,7 @@ function App() {
           aria-label={text.tabActions}
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onContextMenu={(event) => event.preventDefault()}
+          onKeyDown={handleMenuKeyDown}
         >
           <button
             className="context-menu-item"
@@ -3504,220 +4371,219 @@ function App() {
           onApply={applyGuiSettings}
           onSave={saveGuiSettingsAndClose}
           onOpenAdvanced={openAdvancedSettings}
+          fallbackFocus={focusPrimary}
         />
       ) : null}
 
       {aboutOpen ? (
-        <div className="modal-backdrop about-backdrop">
-          <section
-            className="about-window"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="about-window-title"
+        <ModalFocusLayer
+          backdropClassName="about-backdrop"
+          className="about-window"
+          role="dialog"
+          labelledBy="about-window-title"
+          initialFocusRef={aboutCloseButtonRef}
+          onEscape={() => setAboutOpen(false)}
+          fallbackFocus={focusPrimary}
+        >
+          <button
+            className="about-close-button dialog-close-button"
+            type="button"
+            ref={aboutCloseButtonRef}
+            onClick={() => setAboutOpen(false)}
+            data-tooltip={text.close}
+            aria-label={text.close}
           >
-            <button
-              className="about-close-button dialog-close-button"
-              type="button"
-              ref={aboutCloseButtonRef}
-              onClick={() => setAboutOpen(false)}
-              data-tooltip={text.close}
-              aria-label={text.close}
-            >
-              <X size={16} strokeWidth={1.8} />
-            </button>
-            <div className="about-window-body">
-              <div className="about-hero">
-                <img
-                  className="about-app-icon"
-                  src={appIcon}
-                  alt=""
-                  draggable={false}
-                />
-                <div className="about-identity">
-                  <span className="about-eyebrow">{text.aboutTitle}</span>
-                  <h2 id="about-window-title">Simple Editor</h2>
-                  <div className="about-release">
-                    <span>v{__APP_VERSION__}</span>
-                    <span className="about-edition">{text.desktopApp}</span>
-                  </div>
+            <X size={16} strokeWidth={1.8} />
+          </button>
+          <div className="about-window-body">
+            <div className="about-hero">
+              <img
+                className="about-app-icon"
+                src={appIcon}
+                alt=""
+                draggable={false}
+              />
+              <div className="about-identity">
+                <span className="about-eyebrow">{text.aboutTitle}</span>
+                <h2 id="about-window-title">Simple Editor</h2>
+                <div className="about-release">
+                  <span>v{__APP_VERSION__}</span>
+                  <span className="about-edition">{text.desktopApp}</span>
                 </div>
               </div>
-              <div className="about-accent-line" aria-hidden="true" />
-              <p className="about-description">{text.aboutDescription}</p>
-              <p className="about-vibe-coder">
-                <span>Vibe Coder:</span> Allen Hung{" "}
-                <strong>&ldquo;Tools suck, so I ViCo!&rdquo;</strong>
-              </p>
-              <dl className="about-metadata">
-                <div>
-                  <dt>{text.version}</dt>
-                  <dd>{__APP_VERSION__}</dd>
-                </div>
-                <div>
-                  <dt>{text.build}</dt>
-                  <dd>
-                    <code>{__BUILD_SHA__}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>{text.built}</dt>
-                  <dd>{buildTimeLabel}</dd>
-                </div>
-              </dl>
             </div>
-          </section>
-        </div>
+            <div className="about-accent-line" aria-hidden="true" />
+            <p className="about-description">{text.aboutDescription}</p>
+            <p className="about-vibe-coder">
+              <span>Vibe Coder:</span> Allen Hung{" "}
+              <strong>&ldquo;Tools suck, so I ViCo!&rdquo;</strong>
+            </p>
+            <dl className="about-metadata">
+              <div>
+                <dt>{text.version}</dt>
+                <dd>{__APP_VERSION__}</dd>
+              </div>
+              <div>
+                <dt>{text.build}</dt>
+                <dd>
+                  <code>{__BUILD_SHA__}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>{text.built}</dt>
+                <dd>{buildTimeLabel}</dd>
+              </div>
+            </dl>
+          </div>
+        </ModalFocusLayer>
       ) : null}
 
       {pendingCloseTabs.length > 0 ? (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.button === 0 && event.target === event.currentTarget) {
-              cancelPendingClose();
-            }
-          }}
+        <ModalFocusLayer
+          className="confirm-dialog"
+          role="dialog"
+          labelledBy="close-dialog-title"
+          describedBy="close-dialog-description"
+          initialFocusRef={cancelCloseButtonRef}
+          onEscape={cancelPendingClose}
+          onBackdropMouseDown={cancelPendingClose}
+          fallbackFocus={focusPrimary}
         >
-          <div
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="close-dialog-title"
-            aria-describedby="close-dialog-description"
-          >
-            <div className="confirm-dialog-heading">
-              <span className="confirm-dialog-icon">
-                <TriangleAlert size={18} strokeWidth={1.8} />
-              </span>
-              <div className="confirm-dialog-copy">
-                <h2 id="close-dialog-title">
-                  {pendingCloseTabs.length === 1
-                    ? text.closeWithoutSaving
-                    : text.closeTabsWithoutSaving}
-                </h2>
-                <p id="close-dialog-description">
-                  {pendingCloseTab ? (
-                    <>
-                      <strong>{pendingCloseTab.name}</strong>{" "}
-                      {text.hasUnsavedChanges}
-                    </>
-                  ) : (
-                    text.unsavedTabCount(pendingDirtyTabs.length)
-                  )}
-                </p>
-              </div>
-              <button
-                className="dialog-close-button"
-                onClick={cancelPendingClose}
-                data-tooltip={text.cancelClose}
-                aria-label={text.cancelClose}
-              >
-                <X size={15} strokeWidth={2} />
-              </button>
+          <div className="confirm-dialog-heading">
+            <span className="confirm-dialog-icon">
+              <TriangleAlert size={18} strokeWidth={1.8} />
+            </span>
+            <div className="confirm-dialog-copy">
+              <h2 id="close-dialog-title">
+                {pendingCloseTabs.length === 1
+                  ? text.closeWithoutSaving
+                  : text.closeTabsWithoutSaving}
+              </h2>
+              <p id="close-dialog-description">
+                {pendingCloseTab ? (
+                  <>
+                    <strong>{pendingCloseTab.name}</strong>{" "}
+                    {text.hasUnsavedChanges}
+                  </>
+                ) : (
+                  text.unsavedTabCount(pendingDirtyTabs.length)
+                )}
+              </p>
             </div>
-            <div className="confirm-dialog-actions">
-              <button
-                className="secondary-button"
-                ref={cancelCloseButtonRef}
-                onClick={cancelPendingClose}
-              >
-                {text.cancel}
-              </button>
-              <button className="danger-button" onClick={confirmPendingClose}>
-                {text.closeWithoutSavingAction}
-              </button>
-            </div>
+            <button
+              className="dialog-close-button"
+              onClick={cancelPendingClose}
+              data-tooltip={text.cancelClose}
+              aria-label={text.cancelClose}
+            >
+              <X size={15} strokeWidth={2} />
+            </button>
           </div>
-        </div>
+          <div className="confirm-dialog-actions">
+            <button
+              className="secondary-button"
+              ref={cancelCloseButtonRef}
+              onClick={cancelPendingClose}
+            >
+              {text.cancel}
+            </button>
+            <button className="danger-button" onClick={confirmPendingClose}>
+              {text.closeWithoutSavingAction}
+            </button>
+          </div>
+        </ModalFocusLayer>
       ) : null}
 
       {pendingExternalReload ? (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.button === 0 && event.target === event.currentTarget) {
-              cancelExternalReload();
-            }
-          }}
+        <ModalFocusLayer
+          className="confirm-dialog"
+          role="dialog"
+          labelledBy="reload-dialog-title"
+          describedBy="reload-dialog-description"
+          initialFocusRef={keepExternalChangesButtonRef}
+          onEscape={cancelExternalReload}
+          onBackdropMouseDown={cancelExternalReload}
+          fallbackFocus={focusPrimary}
         >
-          <div
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reload-dialog-title"
-            aria-describedby="reload-dialog-description"
-          >
-            <div className="confirm-dialog-heading">
-              <span className="confirm-dialog-icon">
-                <TriangleAlert size={18} strokeWidth={1.8} />
-              </span>
-              <div className="confirm-dialog-copy">
-                <h2 id="reload-dialog-title">{text.reloadModifiedTitle}</h2>
-                <p id="reload-dialog-description">
-                  <strong>{pendingExternalReload.name}</strong>{" "}
-                  {text.hasExternalChanges}
-                </p>
-              </div>
-              <button
-                className="dialog-close-button"
-                onClick={cancelExternalReload}
-                data-tooltip={
-                  pendingExternalReload.kind === "save"
-                    ? text.cancel
-                    : text.keepEditorChanges
-                }
-                aria-label={
-                  pendingExternalReload.kind === "save"
-                    ? text.cancel
-                    : text.keepEditorChanges
-                }
-              >
-                <X size={15} strokeWidth={2} />
-              </button>
+          <div className="confirm-dialog-heading">
+            <span className="confirm-dialog-icon">
+              <TriangleAlert size={18} strokeWidth={1.8} />
+            </span>
+            <div className="confirm-dialog-copy">
+              <h2 id="reload-dialog-title">{text.reloadModifiedTitle}</h2>
+              <p id="reload-dialog-description">
+                <strong>{pendingExternalReload.name}</strong>{" "}
+                {text.hasExternalChanges}
+              </p>
             </div>
-            <div className="confirm-dialog-actions">
-              {pendingExternalReload.kind === "save" ? (
-                <>
-                  <button
-                    className="secondary-button"
-                    ref={keepExternalChangesButtonRef}
-                    onClick={cancelExternalReload}
-                  >
-                    {text.cancel}
-                  </button>
-                  <button
-                    className="secondary-button"
-                    onClick={confirmExternalReload}
-                  >
-                    {text.reloadFromDisk}
-                  </button>
-                  <button
-                    className="danger-button"
-                    onClick={overwritePendingExternalSave}
-                  >
-                    {text.overwriteFile}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    className="secondary-button"
-                    ref={keepExternalChangesButtonRef}
-                    onClick={cancelExternalReload}
-                  >
-                    {text.keepEditorChanges}
-                  </button>
-                  <button
-                    className="danger-button"
-                    onClick={confirmExternalReload}
-                  >
-                    {text.reloadAndLoseChanges}
-                  </button>
-                </>
-              )}
-            </div>
+            <button
+              className="dialog-close-button"
+              onClick={cancelExternalReload}
+              data-tooltip={
+                pendingExternalReload.kind === "save"
+                  ? text.cancel
+                  : text.keepEditorChanges
+              }
+              aria-label={
+                pendingExternalReload.kind === "save"
+                  ? text.cancel
+                  : text.keepEditorChanges
+              }
+            >
+              <X size={15} strokeWidth={2} />
+            </button>
           </div>
-        </div>
+          <div className="confirm-dialog-actions">
+            {pendingExternalReload.kind === "save" ? (
+              <>
+                <button
+                  className="secondary-button"
+                  ref={keepExternalChangesButtonRef}
+                  onClick={cancelExternalReload}
+                >
+                  {text.cancel}
+                </button>
+                <button
+                  className="secondary-button"
+                  onClick={confirmExternalReload}
+                >
+                  {text.reloadFromDisk}
+                </button>
+                <button
+                  className="danger-button"
+                  onClick={overwritePendingExternalSave}
+                >
+                  {text.overwriteFile}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="secondary-button"
+                  ref={keepExternalChangesButtonRef}
+                  onClick={cancelExternalReload}
+                >
+                  {text.keepEditorChanges}
+                </button>
+                <button
+                  className="danger-button"
+                  onClick={confirmExternalReload}
+                >
+                  {text.reloadAndLoseChanges}
+                </button>
+              </>
+            )}
+          </div>
+        </ModalFocusLayer>
+      ) : null}
+
+      {commandPaletteOpen ? (
+        <CommandPalette
+          commands={paletteCommands}
+          language={uiLanguage}
+          onClose={() => setCommandPaletteOpen(false)}
+          fallbackFocus={focusPrimary}
+        />
       ) : null}
 
       {!ready ? (

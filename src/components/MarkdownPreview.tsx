@@ -24,12 +24,15 @@ import type { ThemeMode } from "../types";
 import { MermaidDiagram } from "./MermaidDiagram";
 
 export type MarkdownPreviewHandle = {
+  focus: () => void;
   scrollToSourceLine: (sourceLine: number) => void;
 };
 
 type MarkdownPreviewProps = {
   content: string;
+  label?: string;
   onSourceLineClick: (sourceLine: number) => void;
+  onEscape?: () => void;
   sourcePath: string | null;
   themeMode: ThemeMode;
 };
@@ -211,7 +214,7 @@ const MarkdownPreviewComponent = forwardRef<
   MarkdownPreviewHandle,
   MarkdownPreviewProps
 >(function MarkdownPreview(
-  { content, onSourceLineClick, sourcePath, themeMode },
+  { content, label, onSourceLineClick, onEscape, sourcePath, themeMode },
   ref,
 ) {
   const previewRef = useRef<HTMLDivElement>(null);
@@ -283,6 +286,9 @@ const MarkdownPreviewComponent = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
+      focus() {
+        previewRef.current?.focus();
+      },
       scrollToSourceLine(sourceLine) {
         const preview = previewRef.current;
         if (!preview) {
@@ -348,8 +354,16 @@ const MarkdownPreviewComponent = forwardRef<
     <div
       className="markdown-preview"
       ref={previewRef}
-      aria-label="Markdown preview"
+      role="region"
+      tabIndex={0}
+      aria-label={label || "Markdown preview"}
       onClick={handleClick}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && onEscape) {
+          event.preventDefault();
+          onEscape();
+        }
+      }}
     >
       <div className="markdown-preview-inner">
         <ReactMarkdown

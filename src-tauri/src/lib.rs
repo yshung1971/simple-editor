@@ -639,15 +639,18 @@ fn take_pending_instance_files(
 }
 
 #[tauri::command]
-fn show_window_system_menu(window: tauri::WebviewWindow) -> Result<(), String> {
+fn show_window_system_menu(
+    window: tauri::WebviewWindow,
+    keyboard: Option<bool>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
-        windows_native::show_window_system_menu(&window)
+        windows_native::show_window_system_menu(&window, keyboard.unwrap_or(false))
     }
 
     #[cfg(not(windows))]
     {
-        let _ = window;
+        let _ = (window, keyboard);
         Ok(())
     }
 }

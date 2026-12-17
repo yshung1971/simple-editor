@@ -5,7 +5,7 @@ use std::{
 };
 use tauri::{Emitter, WebviewWindow};
 use windows_sys::Win32::{
-    Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM},
+    Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::{GetStockObject, HBRUSH, NULL_BRUSH},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
@@ -14,9 +14,9 @@ use windows_sys::Win32::{
         Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT},
         WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW, GetClientRect,
-            GetCursorPos, GetParent, GetSystemMenu, PostMessageW, RegisterClassExW, SendMessageW,
-            SetForegroundWindow, SetWindowPos, TrackPopupMenu, CREATESTRUCTW, CS_HREDRAW,
-            CS_VREDRAW, HTBOTTOM, HTMAXBUTTON, HTTOP, HWND_TOP, SWP_ASYNCWINDOWPOS,
+            GetCursorPos, GetParent, GetSystemMenu, GetWindowRect, PostMessageW, RegisterClassExW,
+            SendMessageW, SetForegroundWindow, SetWindowPos, TrackPopupMenu, CREATESTRUCTW,
+            CS_HREDRAW, CS_VREDRAW, HTBOTTOM, HTMAXBUTTON, HTTOP, HWND_TOP, SWP_ASYNCWINDOWPOS,
             SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_CREATE, WM_DPICHANGED,
             WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
             WM_NCMOUSEMOVE, WM_SIZE, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
@@ -114,16 +114,29 @@ pub fn install_snap_overlay(window: &WebviewWindow) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-pub fn show_window_system_menu(window: &WebviewWindow) -> Result<(), String> {
+pub fn show_window_system_menu(window: &WebviewWindow, keyboard: bool) -> Result<(), String> {
     let hwnd = window_hwnd(window)? as isize;
 
     window
         .run_on_main_thread(move || unsafe {
             let hwnd = hwnd as HWND;
-            let mut cursor = POINT { x: 0, y: 0 };
-            if GetCursorPos(&mut cursor) == 0 {
-                return;
-            }
+            let cursor = if keyboard {
+                let mut rect = RECT::default();
+                if GetWindowRect(hwnd, &mut rect) == 0 {
+                    return;
+                }
+                let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
+                POINT {
+                    x: rect.left + (72.0 * scale) as i32,
+                    y: rect.top + (36.0 * scale) as i32,
+                }
+            } else {
+                let mut cursor = POINT { x: 0, y: 0 };
+                if GetCursorPos(&mut cursor) == 0 {
+                    return;
+                }
+                cursor
+            };
 
             let menu = GetSystemMenu(hwnd, 0);
             if menu.is_null() {

@@ -53,6 +53,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 圖表     | Mermaid 圖表、自動配色與縮放                                       |
 | 預覽     | 三種 Markdown 模式（不預覽／原始檔＋預覽／僅預覽）、可調整 Editor／Preview 比例、點擊原文與預覽同步 |
 | 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
+| 鍵盤操作 | `F10` 選單、`F1`／`Ctrl+Shift+P` 命令面板、`Ctrl+P` 分頁搜尋、`F6` 焦點循環、方向鍵分頁與選單導覽、對話框焦點圈限與關閉後還焦 |
 | 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
 | 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
 | 外部變更 | 回到視窗或切換分頁時自動檢查磁碟上的檔案變更，也可使用 `F5` 或右鍵選單重新載入 |
@@ -415,6 +416,42 @@ session，不會寫入 `settings.json`。
 
 更完整的英文版本請見 [docs/SETTINGS.md](docs/SETTINGS.md)。
 
+### 全鍵盤操作
+
+Simple Editor 的選單、分頁、設定、確認對話框、Preview 與視窗按鈕都能用鍵盤
+操作；常用動作可直接按快捷鍵，其他命令可從命令面板尋找。
+
+| 功能 | 快捷鍵 |
+| --- | --- |
+| 開啟應用程式選單 | `F10` |
+| 命令面板 | `F1` 或 `Ctrl+Shift+P` |
+| 搜尋並切換已開啟分頁 | `Ctrl+P` |
+| 下一個／上一個分頁 | `Ctrl+PageDown`／`Ctrl+PageUp`，桌面版也支援 `Ctrl+Tab`／`Ctrl+Shift+Tab`；瀏覽器 preview 可用 `Alt+PageDown`／`Alt+PageUp` |
+| 直接選第 N 個分頁 | `Alt+1` 至 `Alt+8`；`Alt+9` 選最後一個 |
+| 分頁向左／向右移動 | `Ctrl+Shift+PageUp`／`Ctrl+Shift+PageDown`；瀏覽器 preview 可用 `Ctrl+Alt+PageUp`／`Ctrl+Alt+PageDown` |
+| 循環焦點 | `F6`／`Shift+F6`：上方工具列 → Editor → 分割線 → Preview |
+| 切換 Markdown preview mode | `Ctrl+Shift+M` |
+| 分頁操作選單 | 分頁聚焦時按 `Shift+F10` 或 Context Menu 鍵 |
+| 重新命名目前分頁 | `F2` |
+| 從磁碟重新載入 | `F5` |
+| 開檔／新檔／儲存／另存新檔 | `Ctrl+O`／`Ctrl+N`／`Ctrl+S`／`Ctrl+Shift+S` |
+| 關閉目前分頁 | `Ctrl+W` |
+| 開啟 Settings | `Ctrl+,` |
+| 切換行號／Word Wrap | `Ctrl+Shift+L`／`Alt+Z` |
+| 放大／縮小／重設縮放 | `Ctrl+=`／`Ctrl+-`／`Ctrl+0` |
+| 開啟視窗系統選單 | `Alt+Space`，或從命令面板選「開啟視窗選單」 |
+
+- 選單與分頁操作選單支援方向鍵、`Home`／`End`、`Enter`；右方向鍵進入子選單，
+  左方向鍵返回，`Esc` 關閉並回到觸發位置。
+- 命令面板輸入搜尋字詞後，用上下方向鍵選取、`Enter` 執行、`Esc` 關閉；不可用的
+  命令不會列出。
+- 分頁列只有一個 Tab stop；在分頁列用左右方向鍵切換分頁，不會把焦點跳進編輯器。
+- Settings 的分類 tabs 可用方向鍵／`Home`／`End` 切換；所有 modal 都會圈限 Tab
+  焦點，`Esc` 取消或關閉後回到原本位置。
+- Preview 取得焦點後可用方向鍵、`PageUp`／`PageDown`、`Home`／`End` 捲動，
+  `Esc` 回到編輯器。分割線取得焦點後用方向鍵調整，`Home` 重設為 50%。
+- 輸入中文組字時不會觸發快捷鍵；Vim 模式的單鍵命令仍由 CodeMirror 處理。
+
 ### Portable 資料位置
 
 應用程式是 portable EXE，但不是零足跡程式。設定與未儲存 workspace 恢復資料會放在：
@@ -486,6 +523,9 @@ not a fork of Zed or VS Code.
 - Bottom Find/Replace panel with match case, whole word, regular expressions,
   match count, and previous/next navigation
 - Searchable tabs, comments, line movement, and tab management
+- Full keyboard navigation with `F10` menus, `F1`/`Ctrl+Shift+P` command
+  palette, `Ctrl+P` tab search, `F6` focus cycling, arrow-key menus and tabs,
+  trapped modal focus, and reliable focus restoration
 - Light/dark themes, configurable line numbers, word wrap, and UI zoom
 - External-change detection when returning to the window or switching tabs,
   plus `F5` and context-menu reload
@@ -567,6 +607,35 @@ common preferences, or choose **Open settings.json** for advanced direct editing
 
 Supported values are identical to the Traditional Chinese settings tables above.
 The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.md).
+
+### Keyboard Navigation
+
+| Action | Shortcut |
+| --- | --- |
+| Open application menu | `F10` |
+| Command palette | `F1` or `Ctrl+Shift+P` |
+| Search and switch open tabs | `Ctrl+P` |
+| Next / previous tab | `Ctrl+PageDown` / `Ctrl+PageUp`; desktop also supports `Ctrl+Tab` / `Ctrl+Shift+Tab`; browser preview can use `Alt+PageDown` / `Alt+PageUp` |
+| Select tab by position | `Alt+1` through `Alt+8`; `Alt+9` selects the last tab |
+| Move tab left / right | `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`; browser preview can use `Ctrl+Alt+PageUp` / `Ctrl+Alt+PageDown` |
+| Cycle focus | `F6` / `Shift+F6`: top toolbar → editor → split divider → preview |
+| Cycle Markdown preview mode | `Ctrl+Shift+M` |
+| Open tab actions | `Shift+F10` or the Context Menu key while a tab is focused |
+| Rename / reload active tab | `F2` / `F5` |
+| Open / new / save / save as | `Ctrl+O` / `Ctrl+N` / `Ctrl+S` / `Ctrl+Shift+S` |
+| Close active tab | `Ctrl+W` |
+| Open Settings | `Ctrl+,` |
+| Toggle line numbers / word wrap | `Ctrl+Shift+L` / `Alt+Z` |
+| Zoom in / out / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Open window menu | `Alt+Space`, or **Open window menu** in the command palette |
+
+Menus and the tab actions menu support arrow keys, `Home`/`End`, `Enter`, and
+`Escape`. The command palette filters as you type, navigates with the arrow
+keys, and runs the selected command with `Enter`. Disabled commands are omitted.
+A focused preview scrolls with standard navigation keys and returns to the
+editor with `Escape`. Modals trap Tab focus and restore focus when closed.
+Shortcuts are suppressed during IME composition, and Vim single-key commands
+continue to be handled by CodeMirror.
 
 ### Validation
 
