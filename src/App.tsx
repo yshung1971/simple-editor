@@ -3666,6 +3666,23 @@ function App() {
                       <span>{text.saveAs}</span>
                       <kbd>Ctrl+Shift+S</kbd>
                     </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!activeTab}
+                      aria-keyshortcuts="Control+W"
+                      onClick={() => {
+                        closeApplicationMenu();
+                        const tabId = activeTabIdRef.current;
+                        if (tabId) {
+                          closeTab(tabId);
+                        }
+                      }}
+                    >
+                      <span>{text.closeFile}</span>
+                      <kbd>Ctrl+W</kbd>
+                    </button>
                     <div className="menu-separator" role="separator" />
                     <button
                       className="menu-item"

@@ -24,6 +24,7 @@ export type AppText = {
   noRecentFiles: string;
   save: string;
   saveAs: string;
+  closeFile: string;
   saveAll: string;
   commandPalette: string;
   commandPalettePlaceholder: string;
@@ -137,6 +138,7 @@ const EN_TEXT: AppText = {
   noRecentFiles: "No recent files",
   save: "Save",
   saveAs: "Save As",
+  closeFile: "Close File",
   saveAll: "Save All",
   commandPalette: "Command palette",
   commandPalettePlaceholder: "Type a command...",
@@ -254,6 +256,7 @@ const ZH_TW_TEXT: AppText = {
   noRecentFiles: "沒有最近開啟的檔案",
   save: "儲存",
   saveAs: "另存新檔",
+  closeFile: "關閉檔案",
   saveAll: "全部儲存",
   commandPalette: "命令面板",
   commandPalettePlaceholder: "輸入命令...",
