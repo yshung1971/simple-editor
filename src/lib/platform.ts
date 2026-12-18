@@ -3,12 +3,12 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   EditorPaneState,
   EditorTab,
-  EditorViewState,
   FilePayload,
   UserSettings,
   WindowSettings,
   WorkspaceSnapshot,
 } from "../types";
+import { normalizeRestoredPanes } from "./editorPanes";
 import { normalizeRecentPaths } from "./recentFiles";
 import { normalizePreviewMode } from "./previewMode";
 import { parseUserSettings, serializeUserSettings } from "./settings";
@@ -22,6 +22,14 @@ const SETTINGS_KEY = "simple-editor.settings.v1";
 const MAX_LOCAL_WORKSPACE_CACHE_LENGTH = 4 * 1024 * 1024;
 const MAX_INLINE_WORKSPACE_TAB_LENGTH = 1024 * 1024;
 
+type StoredPaneState = Omit<
+  EditorPaneState,
+  "pinnedTabIds" | "readOnlyTabIds"
+> & {
+  pinnedTabIds?: string[];
+  readOnlyTabIds?: string[];
+};
+
 type StoredWorkspaceSnapshot = Omit<
   WorkspaceSnapshot,
   | "version"
@@ -31,10 +39,10 @@ type StoredWorkspaceSnapshot = Omit<
   | "activePaneId"
   | "paneSplitPercent"
 > & {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   previewMode?: WorkspaceSnapshot["previewMode"];
   previewVisible?: boolean;
-  panes?: EditorPaneState[];
+  panes?: StoredPaneState[];
   activePaneId?: WorkspaceSnapshot["activePaneId"];
   paneSplitPercent?: number;
   tabs: Array<
@@ -389,106 +397,6 @@ export function cacheWorkspace(snapshot: WorkspaceSnapshot) {
   }
 }
 
-function normalizeStoredViewState(
-  raw: Partial<EditorViewState> | undefined,
-  contentLength: number,
-): EditorViewState {
-  const cursor = Math.min(
-    contentLength,
-    Math.max(0, Math.trunc(Number(raw?.cursor) || 0)),
-  );
-  return {
-    cursor,
-    line:
-      Number.isFinite(raw?.line) && Number(raw?.line) > 0
-        ? Math.trunc(Number(raw?.line))
-        : 1,
-    column:
-      Number.isFinite(raw?.column) && Number(raw?.column) > 0
-        ? Math.trunc(Number(raw?.column))
-        : 1,
-    scrollTop: Math.max(0, Number(raw?.scrollTop) || 0),
-  };
-}
-
-function normalizeRestoredPanes(
-  rawPanes: EditorPaneState[] | undefined,
-  tabs: Array<
-    EditorTab & {
-      cursor?: number;
-      line?: number;
-      column?: number;
-      scrollTop?: number;
-    }
-  >,
-  legacyActiveTabId: string | null,
-): EditorPaneState[] {
-  const tabById = new Map(tabs.map((tab) => [tab.id, tab]));
-  const panes: EditorPaneState[] = [];
-
-  for (const paneId of ["left", "right"] as const) {
-    const rawPane = rawPanes?.find((pane) => pane?.id === paneId);
-    if (!rawPane || !Array.isArray(rawPane.tabIds)) {
-      continue;
-    }
-    const tabIds = [
-      ...new Set(
-        rawPane.tabIds.filter(
-          (tabId): tabId is string =>
-            typeof tabId === "string" && tabById.has(tabId),
-        ),
-      ),
-    ];
-    if (tabIds.length === 0) {
-      continue;
-    }
-    const activeTabId = tabIds.includes(rawPane.activeTabId ?? "")
-      ? rawPane.activeTabId
-      : tabIds[0];
-    panes.push({
-      id: paneId,
-      tabIds,
-      activeTabId,
-      viewStates: Object.fromEntries(
-        tabIds.map((tabId) => [
-          tabId,
-          normalizeStoredViewState(
-            rawPane.viewStates?.[tabId],
-            tabById.get(tabId)?.content.length ?? 0,
-          ),
-        ]),
-      ),
-    });
-  }
-
-  if (panes.length === 0) {
-    const tabIds = tabs.map((tab) => tab.id);
-    return [
-      {
-        id: "left",
-        tabIds,
-        activeTabId: tabIds.includes(legacyActiveTabId ?? "")
-          ? legacyActiveTabId
-          : (tabIds[0] ?? null),
-        viewStates: Object.fromEntries(
-          tabs.map((tab) => [
-            tab.id,
-            normalizeStoredViewState(tab, tab.content.length),
-          ]),
-        ),
-      },
-    ];
-  }
-
-  if (panes.length === 1) {
-    return [{ ...panes[0], id: "left" }];
-  }
-  return [
-    { ...panes[0], id: "left" },
-    { ...panes[1], id: "right" },
-  ];
-}
-
 export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
   try {
     const localRaw = localStorage.getItem(SESSION_KEY);
@@ -500,7 +408,10 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
       .map((value) => JSON.parse(value) as StoredWorkspaceSnapshot)
       .filter(
         (value) =>
-          value.version === 1 || value.version === 2 || value.version === 3,
+          value.version === 1 ||
+          value.version === 2 ||
+          value.version === 3 ||
+          value.version === 4,
       );
 
     if (candidates.length === 0) {
@@ -561,7 +472,7 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
         : "left";
     return {
       ...restored,
-      version: 3,
+      version: 4,
       previewMode,
       tabs: normalizedTabs,
       panes,

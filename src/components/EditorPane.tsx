@@ -117,6 +117,7 @@ type EditorPaneProps = {
   tabSize: number;
   showLineNumbers: boolean;
   vimMode: boolean;
+  readOnly: boolean;
   autoFocus: boolean;
   onVimModeChange: (mode: string) => void;
   actions: EditorActions;
@@ -134,6 +135,28 @@ function lineNumberExtensions(showLineNumbers: boolean) {
 
 const SEARCH_OVERVIEW_WIDTH = 10;
 const remoteDocumentSync = Annotation.define<boolean>();
+const READ_ONLY_SAFE_COMMANDS = new Set<EditorCommand>([
+  "selectAll",
+  "find",
+  "goToLine",
+]);
+
+function readOnlyExtensions(readOnly: boolean) {
+  if (!readOnly) {
+    return [];
+  }
+  return [
+    EditorState.readOnly.of(true),
+    EditorView.editable.of(false),
+    EditorView.contentAttributes.of({ tabindex: "0" }),
+    EditorState.transactionFilter.of((transaction) =>
+      !transaction.docChanged ||
+      transaction.annotation(remoteDocumentSync) === true
+        ? transaction
+        : [],
+    ),
+  ];
+}
 
 function minimalTextChange(current: string, next: string) {
   let from = 0;
@@ -635,6 +658,7 @@ function EditorPaneComponent(
     tabSize,
     showLineNumbers,
     vimMode,
+    readOnly,
     autoFocus,
     onVimModeChange,
     actions,
@@ -654,6 +678,7 @@ function EditorPaneComponent(
   const formattingCompartment = useRef(new Compartment());
   const lineNumbersCompartment = useRef(new Compartment());
   const lineSeparatorCompartment = useRef(new Compartment());
+  const readOnlyCompartment = useRef(new Compartment());
   const keymapCompartment = useRef(new Compartment());
   const lastVimModeRef = useRef<string | null>(null);
   const pendingDocRef = useRef<string | null>(null);
@@ -724,6 +749,9 @@ function EditorPaneComponent(
         if (!view) {
           return false;
         }
+        if (view.state.readOnly && !READ_ONLY_SAFE_COMMANDS.has(command)) {
+          return false;
+        }
         const handled = executeEditorCommand(view, command);
         view.focus();
         return handled;
@@ -763,6 +791,7 @@ function EditorPaneComponent(
         lineSeparatorCompartment.current.of(
           EditorState.lineSeparator.of(lineSeparator),
         ),
+        readOnlyCompartment.current.of(readOnlyExtensions(readOnly)),
         highlightSpecialChars(),
         history(),
         foldGutter({ openText: "⌄", closedText: "›" }),
@@ -777,7 +806,7 @@ function EditorPaneComponent(
         highlightSelectionMatches(),
         search({ top: false, createPanel: createEditorSearchPanel }),
         searchOverviewPlugin,
-        keymapCompartment.current.of(editorKeymaps(vimMode)),
+        keymapCompartment.current.of(editorKeymaps(vimMode && !readOnly)),
         formattingCompartment.current.of([
           EditorState.tabSize.of(tabSize),
           wordWrap ? EditorView.lineWrapping : [],
@@ -959,10 +988,11 @@ function EditorPaneComponent(
     if (!view) {
       return;
     }
+    const vimEnabled = vimMode && !readOnly;
     view.dispatch({
-      effects: keymapCompartment.current.reconfigure(editorKeymaps(vimMode)),
+      effects: keymapCompartment.current.reconfigure(editorKeymaps(vimEnabled)),
     });
-    if (!vimMode) {
+    if (!vimEnabled) {
       lastVimModeRef.current = null;
       return;
     }
@@ -979,7 +1009,7 @@ function EditorPaneComponent(
       cm.off("vim-mode-change", handleModeChange);
       cm.off("vim-command-done", handleModeChange);
     };
-  }, [vimMode]);
+  }, [readOnly, vimMode]);
 
   useEffect(() => {
     if (!vimMode) {
@@ -1000,6 +1030,18 @@ function EditorPaneComponent(
       ]),
     });
   }, [tabSize, wordWrap]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    view.dispatch({
+      effects: readOnlyCompartment.current.reconfigure(
+        readOnlyExtensions(readOnly),
+      ),
+    });
+  }, [readOnly]);
 
   return <div className="editor-host" ref={hostRef} />;
 }

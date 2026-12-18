@@ -7,6 +7,11 @@ export function fileName(path: string) {
   return normalized.slice(normalized.lastIndexOf("/") + 1) || "untitled";
 }
 
+export function tabMonogram(name: string) {
+  const match = name.match(/[\p{L}\p{N}]/u);
+  return match ? (Array.from(match[0].toLocaleUpperCase())[0] ?? "•") : "•";
+}
+
 export function comparablePath(path: string) {
   let normalized = path.replaceAll("\\", "/");
   if (normalized.startsWith("//?/UNC/")) {

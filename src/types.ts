@@ -25,12 +25,14 @@ export type EditorViewState = {
 export type EditorPaneState = {
   id: "left" | "right";
   tabIds: string[];
+  pinnedTabIds: string[];
+  readOnlyTabIds: string[];
   activeTabId: string | null;
   viewStates: Record<string, EditorViewState>;
 };
 
 export type WorkspaceSnapshot = {
-  version: 3;
+  version: 4;
   updatedAt: number;
   tabs: EditorTab[];
   panes: EditorPaneState[];

@@ -1,4 +1,4 @@
-import type { EditorPaneState, EditorViewState } from "../types";
+import type { EditorPaneState, EditorTab, EditorViewState } from "../types";
 
 export type PaneId = EditorPaneState["id"];
 
@@ -15,6 +15,8 @@ export function createEmptyPane(id: PaneId): EditorPaneState {
   return {
     id,
     tabIds: [],
+    pinnedTabIds: [],
+    readOnlyTabIds: [],
     activeTabId: null,
     viewStates: {},
   };
@@ -32,6 +34,8 @@ export function createInitialPanes(
     {
       id: LEFT_PANE_ID,
       tabIds: uniqueTabIds,
+      pinnedTabIds: [],
+      readOnlyTabIds: [],
       activeTabId: activeId,
       viewStates: Object.fromEntries(
         uniqueTabIds.map((tabId) => [tabId, { ...EMPTY_VIEW_STATE }]),
@@ -64,6 +68,218 @@ export function isTabInPane(
   tabId: string,
 ): boolean {
   return Boolean(getPane(panes, paneId)?.tabIds.includes(tabId));
+}
+
+export function isTabPinned(
+  pane: EditorPaneState | null | undefined,
+  tabId: string,
+): boolean {
+  return Boolean(pane?.pinnedTabIds?.includes(tabId));
+}
+
+export function isTabReadOnly(
+  pane: EditorPaneState | null | undefined,
+  tabId: string,
+): boolean {
+  return Boolean(pane?.readOnlyTabIds?.includes(tabId));
+}
+
+export function normalizePaneTabFlags(pane: EditorPaneState): EditorPaneState {
+  const uniqueTabIds = [...new Set(pane.tabIds)];
+  const validIds = new Set(uniqueTabIds);
+  const pinnedSource = Array.isArray(pane.pinnedTabIds)
+    ? pane.pinnedTabIds
+    : [];
+  const readOnlySource = Array.isArray(pane.readOnlyTabIds)
+    ? pane.readOnlyTabIds
+    : [];
+  const pinnedSet = new Set(
+    pinnedSource.filter((tabId) => validIds.has(tabId)),
+  );
+  const pinnedTabIds = uniqueTabIds.filter((tabId) => pinnedSet.has(tabId));
+  const tabIds = [
+    ...pinnedTabIds,
+    ...uniqueTabIds.filter((tabId) => !pinnedSet.has(tabId)),
+  ];
+  const readOnlySet = new Set(
+    readOnlySource.filter((tabId) => validIds.has(tabId)),
+  );
+  return {
+    ...pane,
+    tabIds,
+    pinnedTabIds,
+    readOnlyTabIds: tabIds.filter((tabId) => readOnlySet.has(tabId)),
+  };
+}
+
+type RestoredPaneInput = {
+  id?: string;
+  tabIds?: string[];
+  pinnedTabIds?: string[];
+  readOnlyTabIds?: string[];
+  activeTabId?: string | null;
+  viewStates?: Record<string, Partial<EditorViewState> | undefined>;
+};
+
+function normalizeStoredViewState(
+  raw: Partial<EditorViewState> | undefined,
+  contentLength: number,
+): EditorViewState {
+  const cursor = Math.min(
+    contentLength,
+    Math.max(0, Math.trunc(Number(raw?.cursor) || 0)),
+  );
+  return {
+    cursor,
+    line:
+      Number.isFinite(raw?.line) && Number(raw?.line) > 0
+        ? Math.trunc(Number(raw?.line))
+        : 1,
+    column:
+      Number.isFinite(raw?.column) && Number(raw?.column) > 0
+        ? Math.trunc(Number(raw?.column))
+        : 1,
+    scrollTop: Math.max(0, Number(raw?.scrollTop) || 0),
+  };
+}
+
+export function normalizeRestoredPanes(
+  rawPanes: readonly RestoredPaneInput[] | undefined,
+  tabs: readonly (Pick<EditorTab, "id" | "content"> & {
+    cursor?: number;
+    line?: number;
+    column?: number;
+    scrollTop?: number;
+  })[],
+  legacyActiveTabId: string | null,
+): EditorPaneState[] {
+  const tabById = new Map(tabs.map((tab) => [tab.id, tab]));
+  const panes: EditorPaneState[] = [];
+
+  for (const paneId of ["left", "right"] as const) {
+    const rawPane = rawPanes?.find((pane) => pane?.id === paneId);
+    if (!rawPane || !Array.isArray(rawPane.tabIds)) {
+      continue;
+    }
+    const tabIds = [
+      ...new Set(
+        rawPane.tabIds.filter(
+          (tabId): tabId is string =>
+            typeof tabId === "string" && tabById.has(tabId),
+        ),
+      ),
+    ];
+    if (tabIds.length === 0) {
+      continue;
+    }
+    const requestedActiveTabId = rawPane.activeTabId ?? null;
+    const normalized = normalizePaneTabFlags({
+      id: paneId,
+      tabIds,
+      pinnedTabIds: Array.isArray(rawPane.pinnedTabIds)
+        ? rawPane.pinnedTabIds
+        : [],
+      readOnlyTabIds: Array.isArray(rawPane.readOnlyTabIds)
+        ? rawPane.readOnlyTabIds
+        : [],
+      activeTabId: requestedActiveTabId,
+      viewStates: Object.fromEntries(
+        tabIds.map((tabId) => [
+          tabId,
+          normalizeStoredViewState(
+            rawPane.viewStates?.[tabId],
+            tabById.get(tabId)?.content.length ?? 0,
+          ),
+        ]),
+      ),
+    });
+    panes.push({
+      ...normalized,
+      activeTabId:
+        normalized.activeTabId &&
+        normalized.tabIds.includes(normalized.activeTabId)
+          ? normalized.activeTabId
+          : (normalized.tabIds[0] ?? null),
+    });
+  }
+
+  if (panes.length === 0) {
+    const tabIds = tabs.map((tab) => tab.id);
+    return [
+      {
+        id: LEFT_PANE_ID,
+        tabIds,
+        pinnedTabIds: [],
+        readOnlyTabIds: [],
+        activeTabId: tabIds.includes(legacyActiveTabId ?? "")
+          ? legacyActiveTabId
+          : (tabIds[0] ?? null),
+        viewStates: Object.fromEntries(
+          tabs.map((tab) => [
+            tab.id,
+            normalizeStoredViewState(tab, tab.content.length),
+          ]),
+        ),
+      },
+    ];
+  }
+
+  if (panes.length === 1) {
+    return [{ ...panes[0], id: LEFT_PANE_ID }];
+  }
+  return [
+    { ...panes[0], id: LEFT_PANE_ID },
+    { ...panes[1], id: RIGHT_PANE_ID },
+  ];
+}
+
+export function togglePaneTabPin(
+  panes: EditorPaneState[],
+  paneId: PaneId,
+  tabId: string,
+): EditorPaneState[] {
+  return panes.map((pane) => {
+    if (pane.id !== paneId || !pane.tabIds.includes(tabId)) {
+      return pane;
+    }
+    const normalized = normalizePaneTabFlags(pane);
+    if (isTabPinned(normalized, tabId)) {
+      const pinnedTabIds = normalized.pinnedTabIds.filter((id) => id !== tabId);
+      const tabIds = normalized.tabIds.filter((id) => id !== tabId);
+      tabIds.splice(pinnedTabIds.length, 0, tabId);
+      return { ...normalized, tabIds, pinnedTabIds };
+    }
+    const tabIds = normalized.tabIds.filter((id) => id !== tabId);
+    tabIds.splice(normalized.pinnedTabIds.length, 0, tabId);
+    return {
+      ...normalized,
+      tabIds,
+      pinnedTabIds: [...normalized.pinnedTabIds, tabId],
+    };
+  });
+}
+
+export function togglePaneTabReadOnly(
+  panes: EditorPaneState[],
+  paneId: PaneId,
+  tabId: string,
+): EditorPaneState[] {
+  return panes.map((pane) => {
+    if (pane.id !== paneId || !pane.tabIds.includes(tabId)) {
+      return pane;
+    }
+    const normalized = normalizePaneTabFlags(pane);
+    const readOnly = new Set(normalized.readOnlyTabIds);
+    if (readOnly.has(tabId)) {
+      readOnly.delete(tabId);
+    } else {
+      readOnly.add(tabId);
+    }
+    return {
+      ...normalized,
+      readOnlyTabIds: normalized.tabIds.filter((id) => readOnly.has(id)),
+    };
+  });
 }
 
 export function getReferencedTabIds(panes: EditorPaneState[]): Set<string> {
@@ -148,6 +364,8 @@ export function appendDocumentToPane(
       {
         id: paneId,
         tabIds: [tabId],
+        pinnedTabIds: [],
+        readOnlyTabIds: [],
         activeTabId: tabId,
         viewStates: { [tabId]: { ...viewState } },
       },
@@ -196,16 +414,22 @@ export function moveTabToOtherPane(
   sourcePaneId: PaneId,
   tabId: string,
 ): { panes: EditorPaneState[]; activePaneId: PaneId; changed: boolean } {
-  const source = getPane(panes, sourcePaneId);
-  if (!source?.tabIds.includes(tabId)) {
+  const rawSource = getPane(panes, sourcePaneId);
+  if (!rawSource?.tabIds.includes(tabId)) {
     return { panes, activePaneId: sourcePaneId, changed: false };
   }
+  const source = normalizePaneTabFlags(rawSource);
   const destinationId = otherPaneId(sourcePaneId);
-  const destination = getPane(panes, destinationId);
+  const rawDestination = getPane(panes, destinationId);
+  const destination = rawDestination
+    ? normalizePaneTabFlags(rawDestination)
+    : null;
   if (!destination && source.tabIds.length <= 1) {
     return { panes, activePaneId: sourcePaneId, changed: false };
   }
 
+  const movedPinned = isTabPinned(source, tabId);
+  const movedReadOnly = isTabReadOnly(source, tabId);
   const sourceIndex = source.tabIds.indexOf(tabId);
   const nextSourceTabIds = source.tabIds.filter((id) => id !== tabId);
   const sourceViewStates = { ...source.viewStates };
@@ -214,6 +438,8 @@ export function moveTabToOtherPane(
   const nextSource: EditorPaneState = {
     ...source,
     tabIds: nextSourceTabIds,
+    pinnedTabIds: source.pinnedTabIds.filter((id) => id !== tabId),
+    readOnlyTabIds: source.readOnlyTabIds.filter((id) => id !== tabId),
     activeTabId:
       source.activeTabId === tabId
         ? (nextSourceTabIds[
@@ -223,24 +449,41 @@ export function moveTabToOtherPane(
     viewStates: sourceViewStates,
   };
 
-  const nextDestination: EditorPaneState = destination
-    ? {
-        ...destination,
-        tabIds: destination.tabIds.includes(tabId)
-          ? destination.tabIds
-          : [...destination.tabIds, tabId],
-        activeTabId: tabId,
-        viewStates: {
-          ...destination.viewStates,
-          [tabId]: destination.viewStates[tabId] ?? movedViewState,
-        },
-      }
-    : {
-        id: destinationId,
-        tabIds: [tabId],
-        activeTabId: tabId,
-        viewStates: { [tabId]: movedViewState },
-      };
+  let nextDestination: EditorPaneState;
+  if (!destination) {
+    nextDestination = {
+      id: destinationId,
+      tabIds: [tabId],
+      pinnedTabIds: movedPinned ? [tabId] : [],
+      readOnlyTabIds: movedReadOnly ? [tabId] : [],
+      activeTabId: tabId,
+      viewStates: { [tabId]: movedViewState },
+    };
+  } else if (destination.tabIds.includes(tabId)) {
+    nextDestination = { ...destination, activeTabId: tabId };
+  } else {
+    const tabIds = [...destination.tabIds];
+    tabIds.splice(
+      movedPinned ? destination.pinnedTabIds.length : tabIds.length,
+      0,
+      tabId,
+    );
+    nextDestination = {
+      ...destination,
+      tabIds,
+      pinnedTabIds: movedPinned
+        ? [...destination.pinnedTabIds, tabId]
+        : destination.pinnedTabIds,
+      readOnlyTabIds: movedReadOnly
+        ? [...destination.readOnlyTabIds, tabId]
+        : destination.readOnlyTabIds,
+      activeTabId: tabId,
+      viewStates: {
+        ...destination.viewStates,
+        [tabId]: destination.viewStates[tabId] ?? movedViewState,
+      },
+    };
+  }
 
   const merged = panes.some((pane) => pane.id === destinationId)
     ? panes.map((pane) =>
@@ -307,6 +550,8 @@ export function removeTabsFromPane(
     return {
       ...pane,
       tabIds: nextTabIds,
+      pinnedTabIds: pane.pinnedTabIds.filter((id) => !removed.has(id)),
+      readOnlyTabIds: pane.readOnlyTabIds.filter((id) => !removed.has(id)),
       activeTabId: nextActive,
       viewStates: nextViewStates,
     };
@@ -325,15 +570,22 @@ export function prunePanesToTabIds(
   activePaneId: PaneId,
 ): { panes: EditorPaneState[]; activePaneId: PaneId } {
   const nextPanes = panes.map((pane) => {
-    const tabIds = pane.tabIds.filter((tabId) => validTabIds.has(tabId));
+    const normalized = normalizePaneTabFlags(pane);
+    const tabIds = normalized.tabIds.filter((tabId) => validTabIds.has(tabId));
     const viewStates = Object.fromEntries(
       Object.entries(pane.viewStates).filter(([tabId]) =>
         validTabIds.has(tabId),
       ),
     );
     return {
-      ...pane,
+      ...normalized,
       tabIds,
+      pinnedTabIds: normalized.pinnedTabIds.filter((tabId) =>
+        validTabIds.has(tabId),
+      ),
+      readOnlyTabIds: normalized.readOnlyTabIds.filter((tabId) =>
+        validTabIds.has(tabId),
+      ),
       activeTabId: tabIds.includes(pane.activeTabId ?? "")
         ? pane.activeTabId
         : (tabIds[0] ?? null),
@@ -357,21 +609,37 @@ export function reorderPaneTab(
     if (pane.id !== paneId) {
       return pane;
     }
-    const sourceIndex = pane.tabIds.indexOf(sourceId);
-    const targetIndex = pane.tabIds.indexOf(targetId);
-    if (sourceIndex < 0 || targetIndex < 0) {
-      return pane;
+    const normalized = normalizePaneTabFlags(pane);
+    if (
+      !normalized.tabIds.includes(sourceId) ||
+      !normalized.tabIds.includes(targetId)
+    ) {
+      return normalized;
     }
-    const next = pane.tabIds.filter((tabId) => tabId !== sourceId);
-    const nextTargetIndex = next.indexOf(targetId);
-    next.splice(
-      edge === "before" ? nextTargetIndex : nextTargetIndex + 1,
-      0,
-      sourceId,
+    const sourcePinned = isTabPinned(normalized, sourceId);
+    const pinnedLength = normalized.pinnedTabIds.length;
+    const pinnedRemaining = pinnedLength - (sourcePinned ? 1 : 0);
+    const withoutSource = normalized.tabIds.filter(
+      (tabId) => tabId !== sourceId,
     );
-    return next.every((tabId, index) => tabId === pane.tabIds[index])
-      ? pane
-      : { ...pane, tabIds: next };
+    const targetIndex = withoutSource.indexOf(targetId);
+    const rawInsertIndex = edge === "before" ? targetIndex : targetIndex + 1;
+    const minimumIndex = sourcePinned ? 0 : pinnedLength;
+    const maximumIndex = sourcePinned ? pinnedRemaining : withoutSource.length;
+    const insertIndex = Math.min(
+      maximumIndex,
+      Math.max(minimumIndex, rawInsertIndex),
+    );
+    const next = [...withoutSource];
+    next.splice(insertIndex, 0, sourceId);
+    if (next.every((tabId, index) => tabId === normalized.tabIds[index])) {
+      return normalized;
+    }
+    return {
+      ...normalized,
+      tabIds: next,
+      pinnedTabIds: next.slice(0, pinnedLength),
+    };
   });
 }
 
@@ -385,14 +653,26 @@ export function movePaneTabByOffset(
     if (pane.id !== paneId) {
       return pane;
     }
-    const index = pane.tabIds.indexOf(tabId);
+    const normalized = normalizePaneTabFlags(pane);
+    const index = normalized.tabIds.indexOf(tabId);
     const targetIndex = index + offset;
-    if (index < 0 || targetIndex < 0 || targetIndex >= pane.tabIds.length) {
-      return pane;
+    if (index < 0) {
+      return normalized;
     }
-    const next = [...pane.tabIds];
+    const pinned = isTabPinned(normalized, tabId);
+    const pinnedLength = normalized.pinnedTabIds.length;
+    const groupStart = pinned ? 0 : pinnedLength;
+    const groupEnd = pinned ? pinnedLength - 1 : normalized.tabIds.length - 1;
+    if (targetIndex < groupStart || targetIndex > groupEnd) {
+      return normalized;
+    }
+    const next = [...normalized.tabIds];
     const [moved] = next.splice(index, 1);
     next.splice(targetIndex, 0, moved);
-    return { ...pane, tabIds: next };
+    return {
+      ...normalized,
+      tabIds: next,
+      pinnedTabIds: next.slice(0, pinnedLength),
+    };
   });
 }

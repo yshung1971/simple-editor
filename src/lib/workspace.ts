@@ -34,7 +34,7 @@ export function createWorkspaceSnapshot({
   const activePane =
     panes.find((pane) => pane.id === activePaneId) ?? panes[0] ?? null;
   return {
-    version: 3,
+    version: 4,
     updatedAt,
     tabs,
     panes,

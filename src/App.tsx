@@ -8,8 +8,10 @@ import {
   FilePlus2,
   FileText,
   FolderOpen,
+  Lock,
   Menu,
   Minus,
+  Pin,
   Search,
   Square,
   TriangleAlert,
@@ -56,6 +58,7 @@ import {
   isDirty,
   samePath,
   tabFromPayload,
+  tabMonogram,
 } from "./lib/editorTabs";
 import {
   addDocumentToOtherPane,
@@ -66,6 +69,8 @@ import {
   getPane,
   getReferencedTabIds,
   isTabInPane,
+  isTabPinned,
+  isTabReadOnly,
   LEFT_PANE_ID,
   movePaneTabByOffset,
   moveTabToOtherPane,
@@ -74,6 +79,8 @@ import {
   removeTabsFromPane,
   reorderPaneTab,
   setPaneActiveTab,
+  togglePaneTabPin,
+  togglePaneTabReadOnly,
   updatePaneViewState,
   type PaneId,
 } from "./lib/editorPanes";
@@ -152,6 +159,15 @@ const MIN_SPLIT = 0.25;
 const MAX_SPLIT = 0.75;
 const DIVIDER_SIZE = 7;
 const EMPTY_TAB_IDS: string[] = [];
+const READ_ONLY_BLOCKED_EDITOR_COMMANDS = new Set<EditorCommand>([
+  "undo",
+  "redo",
+  "toggleComment",
+  "duplicateLine",
+  "moveLineUp",
+  "moveLineDown",
+  "deleteLine",
+]);
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -340,6 +356,12 @@ function App() {
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) ?? null,
     [tabs, activeTabId],
+  );
+  const activeTabPinned = Boolean(
+    activePane && activeTabId && isTabPinned(activePane, activeTabId),
+  );
+  const activeTabReadOnly = Boolean(
+    activePane && activeTabId && isTabReadOnly(activePane, activeTabId),
   );
   const activePaneTabIds = activePane?.tabIds ?? EMPTY_TAB_IDS;
   const activePaneTabs = useMemo(() => {
@@ -1183,7 +1205,18 @@ function App() {
     }
 
     const frame = requestAnimationFrame(() => {
-      firstTabContextMenuItemRef.current?.focus();
+      const firstEnabled =
+        contextMenuRef.current?.querySelector<HTMLButtonElement>(
+          "[role='menuitem']:not(:disabled)",
+        );
+      if (
+        firstTabContextMenuItemRef.current &&
+        !firstTabContextMenuItemRef.current.disabled
+      ) {
+        firstTabContextMenuItemRef.current.focus();
+        return;
+      }
+      firstEnabled?.focus();
     });
     const closeContextMenu = () => setContextMenu(null);
     const closeOnPointerDown = (event: PointerEvent) => {
@@ -2097,7 +2130,19 @@ function App() {
 
   const removeTabs = useCallback(
     (paneId: PaneId, tabIds: string[]) => {
-      const ids = new Set(tabIds);
+      const pane = getPane(panesRef.current, paneId);
+      const requestedIds = [
+        ...new Set(tabIds.filter((tabId) => pane?.tabIds.includes(tabId))),
+      ];
+      const skippedPinned = Boolean(
+        pane && requestedIds.some((tabId) => isTabPinned(pane, tabId)),
+      );
+      if (skippedPinned) {
+        showError(text.unpinBeforeClose);
+      }
+      const ids = new Set(
+        requestedIds.filter((tabId) => !pane || !isTabPinned(pane, tabId)),
+      );
       if (ids.size === 0) {
         return;
       }
@@ -2125,15 +2170,24 @@ function App() {
         }
       }
     },
-    [setActivePaneId],
+    [setActivePaneId, showError, text.unpinBeforeClose],
   );
 
   const requestCloseTabs = useCallback(
     (paneId: PaneId, tabIds: string[]) => {
       const pane = getPane(panesRef.current, paneId);
-      const uniqueIds = [
+      const requestedIds = [
         ...new Set(tabIds.filter((tabId) => pane?.tabIds.includes(tabId))),
       ];
+      const skippedPinned = Boolean(
+        pane && requestedIds.some((tabId) => isTabPinned(pane, tabId)),
+      );
+      if (skippedPinned) {
+        showError(text.unpinBeforeClose);
+      }
+      const uniqueIds = requestedIds.filter(
+        (tabId) => !pane || !isTabPinned(pane, tabId),
+      );
       if (uniqueIds.length === 0) {
         return;
       }
@@ -2157,14 +2211,24 @@ function App() {
       }
       removeTabs(paneId, uniqueIds);
     },
-    [behaviorSettings.confirmOnClose, removeTabs],
+    [
+      behaviorSettings.confirmOnClose,
+      removeTabs,
+      showError,
+      text.unpinBeforeClose,
+    ],
   );
 
   const closeTab = useCallback(
     (paneId: PaneId, tabId: string) => {
+      const pane = getPane(panesRef.current, paneId);
+      if (pane && isTabPinned(pane, tabId)) {
+        showError(text.unpinBeforeClose);
+        return;
+      }
       requestCloseTabs(paneId, [tabId]);
     },
-    [requestCloseTabs],
+    [requestCloseTabs, showError, text.unpinBeforeClose],
   );
 
   const saveActiveTab = useCallback(
@@ -2373,7 +2437,13 @@ function App() {
 
   const beginTabRename = useCallback((tabId: string, paneId: PaneId) => {
     const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
-    if (!tab) {
+    const pane = getPane(panesRef.current, paneId);
+    if (
+      !tab ||
+      !pane ||
+      isTabPinned(pane, tabId) ||
+      isTabReadOnly(pane, tabId)
+    ) {
       return;
     }
     setContextMenu(null);
@@ -2580,7 +2650,7 @@ function App() {
   const showTabContextMenu = useCallback(
     (paneId: PaneId, tabId: string, clientX: number, clientY: number) => {
       const menuWidth = 214;
-      const menuHeight = 330;
+      const menuHeight = 500;
       setMenuOpen(false);
       setCommandPaletteOpen(false);
       setActivePaneId(paneId);
@@ -2685,20 +2755,36 @@ function App() {
       } else if (action === "close-others") {
         requestCloseTabs(
           paneId,
-          paneTabIds.filter((candidateId) => candidateId !== tabId),
+          paneTabIds.filter(
+            (candidateId) =>
+              candidateId !== tabId &&
+              (!pane || !isTabPinned(pane, candidateId)),
+          ),
         );
       } else if (action === "close-right") {
-        requestCloseTabs(paneId, paneTabIds.slice(index + 1));
+        requestCloseTabs(
+          paneId,
+          paneTabIds
+            .slice(index + 1)
+            .filter((candidateId) => !pane || !isTabPinned(pane, candidateId)),
+        );
       } else if (action === "close-saved") {
         requestCloseTabs(
           paneId,
           paneTabIds.filter((candidateId) => {
+            if (pane && isTabPinned(pane, candidateId)) {
+              return false;
+            }
             const candidate = currentTabs.find(
               (item) => item.id === candidateId,
             );
             return candidate && !isDirty(candidate);
           }),
         );
+      } else if (action === "toggle-pin") {
+        setPanes((current) => togglePaneTabPin(current, paneId, tabId));
+      } else if (action === "toggle-read-only") {
+        setPanes((current) => togglePaneTabReadOnly(current, paneId, tabId));
       } else if (action === "move-to-other") {
         moveSelectedTabToOtherView(paneId, tabId);
       } else if (action === "clone-to-other") {
@@ -2855,6 +2941,41 @@ function App() {
   const contextMenuCanClone = contextMenu
     ? !isTabInPane(panes, otherPaneId(contextMenu.paneId), contextMenu.tabId)
     : false;
+  const contextMenuTabPinned = Boolean(
+    contextMenuPane &&
+    contextMenu &&
+    isTabPinned(contextMenuPane, contextMenu.tabId),
+  );
+  const contextMenuTabReadOnly = Boolean(
+    contextMenuPane &&
+    contextMenu &&
+    isTabReadOnly(contextMenuPane, contextMenu.tabId),
+  );
+  const contextMenuTabIndex =
+    contextMenu && contextMenuPane
+      ? contextMenuPane.tabIds.indexOf(contextMenu.tabId)
+      : -1;
+  const contextMenuOtherClosableIds =
+    contextMenu && contextMenuPane
+      ? contextMenuPane.tabIds.filter(
+          (tabId) =>
+            tabId !== contextMenu.tabId && !isTabPinned(contextMenuPane, tabId),
+        )
+      : EMPTY_TAB_IDS;
+  const contextMenuRightClosableIds =
+    contextMenu && contextMenuPane && contextMenuTabIndex >= 0
+      ? contextMenuPane.tabIds
+          .slice(contextMenuTabIndex + 1)
+          .filter((tabId) => !isTabPinned(contextMenuPane, tabId))
+      : EMPTY_TAB_IDS;
+  const contextMenuSavedClosableIds =
+    contextMenu && contextMenuPane
+      ? contextMenuPane.tabIds.filter(
+          (tabId) =>
+            !isTabPinned(contextMenuPane, tabId) &&
+            tabs.some((tab) => tab.id === tabId && !isDirty(tab)),
+        )
+      : EMPTY_TAB_IDS;
   const canMoveActiveTabToOtherPane =
     Boolean(activeTab) && (panes.length > 1 || activePaneTabIds.length > 1);
   const canCloneActiveTabToOtherPane =
@@ -2929,6 +3050,9 @@ function App() {
     });
   }, []);
   const runEditorCommand = (command: EditorCommand) => {
+    if (activeTabReadOnly && READ_ONLY_BLOCKED_EDITOR_COMMANDS.has(command)) {
+      return;
+    }
     closeApplicationMenu();
     editorPaneRef.current?.runCommand(command);
   };
@@ -3049,6 +3173,26 @@ function App() {
   const activeTabIndex = activeTabId
     ? activePaneTabIds.indexOf(activeTabId)
     : -1;
+  const activePanePinnedCount = activePane?.pinnedTabIds.length ?? 0;
+  const activePaneClosableOtherTabIds = activeTabId
+    ? activePaneTabIds.filter(
+        (tabId) => tabId !== activeTabId && !isTabPinned(activePane, tabId),
+      )
+    : EMPTY_TAB_IDS;
+  const activePaneClosableRightTabIds =
+    activeTabIndex >= 0
+      ? activePaneTabIds
+          .slice(activeTabIndex + 1)
+          .filter((tabId) => !isTabPinned(activePane, tabId))
+      : EMPTY_TAB_IDS;
+  const activePaneClosableSavedTabIds = activePaneTabs
+    .filter((tab) => !isDirty(tab) && !isTabPinned(activePane, tab.id))
+    .map((tab) => tab.id);
+  const canMoveActiveTabLeft =
+    activeTabIndex > (activeTabPinned ? 0 : activePanePinnedCount);
+  const canMoveActiveTabRight = activeTabPinned
+    ? activeTabIndex >= 0 && activeTabIndex < activePanePinnedCount - 1
+    : activeTabIndex >= 0 && activeTabIndex < activePaneTabIds.length - 1;
   const appCommands = useMemo<AppCommand[]>(() => {
     const commands: AppCommand[] = [
       {
@@ -3143,7 +3287,7 @@ function App() {
         category: "file",
         label: text.closeTab,
         shortcut: "Ctrl+W",
-        enabled: Boolean(activeTab),
+        enabled: Boolean(activeTab) && !activeTabPinned,
         run: () => {
           const tabId = activeTabIdRef.current;
           if (tabId) {
@@ -3212,7 +3356,7 @@ function App() {
         label: text.moveTabLeft,
         shortcut: "Ctrl+Shift+PageUp",
         aliases: ["Ctrl+Alt+PageUp"],
-        enabled: activeTabIndex > 0,
+        enabled: canMoveActiveTabLeft,
         run: () => moveActiveTab(-1),
       },
       {
@@ -3221,8 +3365,7 @@ function App() {
         label: text.moveTabRight,
         shortcut: "Ctrl+Shift+PageDown",
         aliases: ["Ctrl+Alt+PageDown"],
-        enabled:
-          activeTabIndex >= 0 && activeTabIndex < activePaneTabs.length - 1,
+        enabled: canMoveActiveTabRight,
         run: () => moveActiveTab(1),
       },
       {
@@ -3230,7 +3373,7 @@ function App() {
         category: "tabs",
         label: text.rename,
         shortcut: "F2",
-        enabled: Boolean(activeTab),
+        enabled: Boolean(activeTab) && !activeTabPinned && !activeTabReadOnly,
         run: () => {
           const tabId = activeTabIdRef.current;
           if (tabId) {
@@ -3239,16 +3382,44 @@ function App() {
         },
       },
       {
+        id: "tabs.togglePin",
+        category: "tabs",
+        label: activeTabPinned ? text.unpinTab : text.pinTab,
+        enabled: Boolean(activeTab),
+        keywords: "pin unpin fixed protect tab",
+        run: () => {
+          const tabId = activeTabIdRef.current;
+          if (tabId) {
+            setPanes((current) =>
+              togglePaneTabPin(current, activePaneIdRef.current, tabId),
+            );
+          }
+        },
+      },
+      {
+        id: "tabs.toggleReadOnly",
+        category: "tabs",
+        label: activeTabReadOnly ? text.disableReadOnly : text.setReadOnly,
+        enabled: Boolean(activeTab),
+        keywords: "readonly read-only lock protect tab",
+        run: () => {
+          const tabId = activeTabIdRef.current;
+          if (tabId) {
+            setPanes((current) =>
+              togglePaneTabReadOnly(current, activePaneIdRef.current, tabId),
+            );
+          }
+        },
+      },
+      {
         id: "tabs.closeOthers",
         category: "tabs",
         label: text.closeOtherTabs,
-        enabled: Boolean(activeTab) && activePaneTabIds.length > 1,
+        enabled: activePaneClosableOtherTabIds.length > 0,
         run: () => {
           requestCloseTabs(
             activePaneIdRef.current,
-            activePaneTabIds.filter(
-              (tabId) => tabId !== activeTabIdRef.current,
-            ),
+            activePaneClosableOtherTabIds,
           );
         },
       },
@@ -3256,12 +3427,11 @@ function App() {
         id: "tabs.closeRight",
         category: "tabs",
         label: text.closeTabsRight,
-        enabled:
-          activeTabIndex >= 0 && activeTabIndex < activePaneTabIds.length - 1,
+        enabled: activePaneClosableRightTabIds.length > 0,
         run: () => {
           requestCloseTabs(
             activePaneIdRef.current,
-            activePaneTabIds.slice(activeTabIndex + 1),
+            activePaneClosableRightTabIds,
           );
         },
       },
@@ -3269,11 +3439,11 @@ function App() {
         id: "tabs.closeSaved",
         category: "tabs",
         label: text.closeSavedTabs,
-        enabled: activePaneTabs.some((tab) => !isDirty(tab)),
+        enabled: activePaneClosableSavedTabIds.length > 0,
         run: () => {
           requestCloseTabs(
             activePaneIdRef.current,
-            activePaneTabs.filter((tab) => !isDirty(tab)).map((tab) => tab.id),
+            activePaneClosableSavedTabIds,
           );
         },
       },
@@ -3477,10 +3647,15 @@ function App() {
     return commands;
   }, [
     activeTab,
-    activePaneTabIds,
+    activeTabPinned,
+    activeTabReadOnly,
     activePaneTabs,
-    activeTabIndex,
+    activePaneClosableOtherTabIds,
+    activePaneClosableRightTabIds,
+    activePaneClosableSavedTabIds,
     beginTabRename,
+    canMoveActiveTabLeft,
+    canMoveActiveTabRight,
     canCloneActiveTabToOtherPane,
     canMoveActiveTabToOtherPane,
     changeZoom,
@@ -3528,7 +3703,10 @@ function App() {
       category: "edit" as const,
       label,
       shortcut,
-      enabled: Boolean(activeTab) && effectivePreviewMode !== "previewOnly",
+      enabled:
+        Boolean(activeTab) &&
+        effectivePreviewMode !== "previewOnly" &&
+        !(activeTabReadOnly && READ_ONLY_BLOCKED_EDITOR_COMMANDS.has(command)),
       run: () => {
         editorPaneRef.current?.runCommand(command);
       },
@@ -3599,6 +3777,22 @@ function App() {
         }
       }
 
+      if (
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "w"
+      ) {
+        const pane = getPane(panesRef.current, activePaneIdRef.current);
+        const tabId = activeTabIdRef.current;
+        if (pane && tabId && isTabPinned(pane, tabId)) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeTab(pane.id, tabId);
+          return;
+        }
+      }
+
       const matched = appCommands.find(
         (command) =>
           command.enabled !== false &&
@@ -3616,7 +3810,7 @@ function App() {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [appCommands, blockingOverlayOpen, selectTabByIndex]);
+  }, [appCommands, blockingOverlayOpen, closeTab, selectTabByIndex]);
 
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
@@ -3755,8 +3949,14 @@ function App() {
     if (event.key === "F2") {
       event.preventDefault();
       event.stopPropagation();
-      const tabId = getPane(panesRef.current, paneId)?.tabIds[tabIndex];
-      if (tabId) {
+      const pane = getPane(panesRef.current, paneId);
+      const tabId = pane?.tabIds[tabIndex];
+      if (
+        tabId &&
+        pane &&
+        !isTabPinned(pane, tabId) &&
+        !isTabReadOnly(pane, tabId)
+      ) {
         beginTabRename(tabId, paneId);
       }
       return;
@@ -3921,8 +4121,13 @@ function App() {
         >
           {paneTabs.map((tab, tabIndex) => {
             const isActiveTab = tab.id === pane.activeTabId;
+            const isPinned = isTabPinned(pane, tab.id);
+            const isReadOnly = isTabReadOnly(pane, tab.id);
             const isRenaming =
-              renamingTabId === tab.id && renamingPaneId === pane.id;
+              !isPinned &&
+              !isReadOnly &&
+              renamingTabId === tab.id &&
+              renamingPaneId === pane.id;
             const isDragging =
               draggedTabId === tab.id && draggedPaneId === pane.id;
             const dropEdge =
@@ -3931,6 +4136,22 @@ function App() {
               !isDragging
                 ? tabDropTarget.edge
                 : null;
+            const tabName = displayPath(tab.path) || tab.name;
+            const stateLabels = [
+              isPinned ? text.pinned : null,
+              isReadOnly ? text.readOnly : null,
+            ].filter((label): label is string => Boolean(label));
+            const tabAriaLabel =
+              stateLabels.length > 0
+                ? `${tabName} (${stateLabels.join(", ")})`
+                : tabName;
+            const tabTooltip = isPinned
+              ? `${tabName} | ${text.pinned}${
+                  isReadOnly ? ` | ${text.readOnly}` : ""
+                } (${text.dragToReorder})`
+              : `${tabName}${
+                  isReadOnly ? ` | ${text.readOnly}` : ""
+                } (${text.dragToReorder}; ${text.middleClickToClose})`;
             return (
               <div
                 key={`${pane.id}:${tab.id}`}
@@ -3938,10 +4159,16 @@ function App() {
                 data-pane-id={pane.id}
                 role="tab"
                 aria-selected={isActiveTab}
-                aria-label={displayPath(tab.path) || tab.name}
-                aria-keyshortcuts="F2 Shift+F10 Control+ArrowLeft Control+ArrowRight"
+                aria-label={tabAriaLabel}
+                aria-keyshortcuts={
+                  isPinned || isReadOnly
+                    ? "Shift+F10 Control+ArrowLeft Control+ArrowRight"
+                    : "F2 Shift+F10 Control+ArrowLeft Control+ArrowRight"
+                }
                 tabIndex={isRenaming ? -1 : isActiveTab ? 0 : -1}
                 className={`tab ${isActiveTab ? "is-active" : ""} ${
+                  isPinned ? "is-pinned" : ""
+                } ${isReadOnly ? "is-read-only" : ""} ${
                   isDragging ? "is-dragging" : ""
                 } ${dropEdge ? `drop-${dropEdge}` : ""}`}
                 onPointerDown={(event) => {
@@ -3995,82 +4222,108 @@ function App() {
                 onKeyDown={(event) =>
                   handleTabKeyDown(event, tabIndex, pane.id)
                 }
-                data-tooltip={`${displayPath(tab.path) || tab.name} (${text.dragToReorder}; ${text.middleClickToClose})`}
+                data-tooltip={tabTooltip}
               >
-                <FileText
-                  className="tab-file-icon"
-                  size={14}
-                  strokeWidth={1.7}
-                />
-                {isRenaming ? (
-                  <input
-                    className="tab-rename-input"
-                    value={renameDraft}
-                    aria-label={`${text.rename} ${tab.name}`}
-                    autoFocus
-                    onChange={(event) => setRenameDraft(event.target.value)}
-                    onClick={(event) => event.stopPropagation()}
-                    onBlur={() => void commitTabRename(tab.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        void commitTabRename(tab.id, true);
-                      } else if (event.key === "Escape") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        cancelTabRename();
-                        restoreTabFocus(tab.id, pane.id);
-                      }
-                    }}
-                  />
-                ) : (
-                  <span
-                    className="tab-name"
-                    onDoubleClick={(event) => {
-                      event.stopPropagation();
-                      setActivePaneId(pane.id);
-                      beginTabRename(tab.id, pane.id);
-                    }}
-                  >
-                    {tab.name}
+                {isPinned ? (
+                  <span className="tab-monogram" aria-hidden="true">
+                    {tabMonogram(tab.name)}
                   </span>
+                ) : (
+                  <FileText
+                    className="tab-file-icon"
+                    size={14}
+                    strokeWidth={1.7}
+                  />
                 )}
+                {!isPinned ? (
+                  isRenaming ? (
+                    <input
+                      className="tab-rename-input"
+                      value={renameDraft}
+                      aria-label={`${text.rename} ${tab.name}`}
+                      autoFocus
+                      onChange={(event) => setRenameDraft(event.target.value)}
+                      onClick={(event) => event.stopPropagation()}
+                      onBlur={() => void commitTabRename(tab.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          void commitTabRename(tab.id, true);
+                        } else if (event.key === "Escape") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          cancelTabRename();
+                          restoreTabFocus(tab.id, pane.id);
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span
+                      className="tab-name"
+                      onDoubleClick={(event) => {
+                        if (isReadOnly) {
+                          return;
+                        }
+                        event.stopPropagation();
+                        setActivePaneId(pane.id);
+                        beginTabRename(tab.id, pane.id);
+                      }}
+                    >
+                      {tab.name}
+                    </span>
+                  )
+                ) : null}
+                {isReadOnly && !isPinned ? (
+                  <Lock
+                    className="tab-readonly-icon"
+                    size={12}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {isDirty(tab) ? (
                   <span className="tab-dirty-indicator" aria-hidden="true" />
                 ) : null}
-                <button
-                  type="button"
-                  className="tab-close"
-                  tabIndex={-1}
-                  aria-label={`${text.closeTab} ${tab.name}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    closeTab(pane.id, tab.id);
-                    window.requestAnimationFrame(() => {
-                      if (
-                        document.querySelector(
-                          '[role="dialog"][aria-modal="true"]',
-                        )
-                      ) {
-                        return;
-                      }
-                      const active = document.activeElement;
-                      if (!active || active === document.body) {
-                        focusPrimaryRef.current();
-                      }
-                    });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
+                {isPinned && isReadOnly ? (
+                  <span className="tab-readonly-badge" aria-hidden="true">
+                    <Lock size={10} strokeWidth={2.1} />
+                  </span>
+                ) : null}
+                {!isPinned ? (
+                  <button
+                    type="button"
+                    className="tab-close"
+                    tabIndex={-1}
+                    aria-label={`${text.closeTab} ${tab.name}`}
+                    onClick={(event) => {
                       event.stopPropagation();
                       closeTab(pane.id, tab.id);
-                    }
-                  }}
-                >
-                  <X size={13} strokeWidth={2} />
-                </button>
+                      window.requestAnimationFrame(() => {
+                        if (
+                          document.querySelector(
+                            '[role="dialog"][aria-modal="true"]',
+                          )
+                        ) {
+                          return;
+                        }
+                        const active = document.activeElement;
+                        if (!active || active === document.body) {
+                          focusPrimaryRef.current();
+                        }
+                      });
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        closeTab(pane.id, tab.id);
+                      }
+                    }}
+                  >
+                    <X size={13} strokeWidth={2} />
+                  </button>
+                ) : null}
               </div>
             );
           })}
@@ -4201,6 +4454,7 @@ function App() {
                     tabSize={editorSettings.tabSize}
                     showLineNumbers={editorSettings.lineNumbers}
                     vimMode={editorSettings.vimMode}
+                    readOnly={isTabReadOnly(pane, paneDocument.id)}
                     autoFocus={
                       isActivePane && !preserveTabFocusOnEditorMountRef.current
                     }
@@ -4587,7 +4841,7 @@ function App() {
                       className="menu-item"
                       type="button"
                       role="menuitem"
-                      disabled={!activeTab}
+                      disabled={!activeTab || activeTabPinned}
                       aria-keyshortcuts="Control+W"
                       onClick={() => {
                         closeApplicationMenu();
@@ -4653,7 +4907,11 @@ function App() {
                         className="menu-item"
                         type="button"
                         role="menuitem"
-                        disabled={!activeTab}
+                        disabled={
+                          !activeTab ||
+                          (activeTabReadOnly &&
+                            READ_ONLY_BLOCKED_EDITOR_COMMANDS.has(command))
+                        }
                         onClick={() => runEditorCommand(command)}
                       >
                         <span>{label}</span>
@@ -5082,7 +5340,10 @@ function App() {
           {activeTab ? (
             <>
               <span>{languageLabel(activeTab.name)}</span>
-              {editorSettings.vimMode ? (
+              {activeTabReadOnly ? (
+                <span className="status-readonly">{text.readOnly}</span>
+              ) : null}
+              {editorSettings.vimMode && !activeTabReadOnly ? (
                 <span className="status-vim-mode" aria-live="polite">
                   {vimModeLabel}
                 </span>
@@ -5152,111 +5413,151 @@ function App() {
             aria-label={text.openFiles}
           >
             {filteredTabList.length > 0 ? (
-              filteredTabList.map((tab) => (
-                <button
-                  key={tab.id}
-                  data-tab-id={tab.id}
-                  className={`tab-list-item ${
-                    tabListPaneId === activePaneId && tab.id === activeTabId
-                      ? "is-active"
-                      : ""
-                  }`}
-                  type="button"
-                  role="option"
-                  aria-selected={
-                    tabListPaneId === activePaneId && tab.id === activeTabId
-                  }
-                  aria-keyshortcuts="Control+ArrowUp Control+ArrowDown"
-                  data-tooltip={displayPath(tab.path) || tab.name}
-                  onClick={() => selectTabFromList(tab.id)}
-                  onAuxClick={(event) => {
-                    if (event.button === 1) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      closeTab(tabListPaneId, tab.id);
-                    }
-                  }}
-                  onMouseDown={(event) => {
-                    if (event.button === 1) {
-                      event.preventDefault();
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (handleTabListReorder(event)) {
-                      return;
-                    }
-                    if (
-                      event.key === " " &&
-                      !event.ctrlKey &&
-                      !event.metaKey &&
-                      !event.altKey &&
-                      !event.shiftKey &&
-                      !event.nativeEvent.isComposing &&
-                      event.nativeEvent.keyCode !== 229
-                    ) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setActivePaneId(tabListPaneId);
-                      setActiveTabId(tab.id, tabListPaneId);
-                      return;
-                    }
-                    if (event.key === "ArrowDown") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      moveTabListFocus(1);
-                    } else if (event.key === "ArrowUp") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      const items = Array.from(
-                        tabListItemsRef.current?.querySelectorAll<HTMLButtonElement>(
-                          ".tab-list-item",
-                        ) ?? [],
-                      );
-                      if (items[0] === event.currentTarget) {
-                        tabListInputRef.current?.focus();
-                      } else {
-                        moveTabListFocus(-1);
+              filteredTabList.map((tab) => {
+                const listPane = getPane(panes, tabListPaneId);
+                const isPinned = isTabPinned(listPane, tab.id);
+                const isReadOnly = isTabReadOnly(listPane, tab.id);
+                const stateLabels = [
+                  isPinned ? text.pinned : null,
+                  isReadOnly ? text.readOnly : null,
+                ].filter((label): label is string => Boolean(label));
+                const tabName = displayPath(tab.path) || tab.name;
+                const tabListAriaLabel =
+                  stateLabels.length > 0
+                    ? `${tab.name} (${stateLabels.join(", ")})`
+                    : tab.name;
+                const tabListTooltip =
+                  stateLabels.length > 0
+                    ? `${tabName} | ${stateLabels.join(" | ")}`
+                    : tabName;
+                const isActive =
+                  tabListPaneId === activePaneId && tab.id === activeTabId;
+                return (
+                  <button
+                    key={tab.id}
+                    data-tab-id={tab.id}
+                    className={`tab-list-item ${
+                      isActive ? "is-active" : ""
+                    } ${isPinned ? "is-pinned" : ""} ${
+                      isReadOnly ? "is-read-only" : ""
+                    }`}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    aria-label={tabListAriaLabel}
+                    aria-keyshortcuts="Control+ArrowUp Control+ArrowDown"
+                    data-tooltip={tabListTooltip}
+                    onClick={() => selectTabFromList(tab.id)}
+                    onAuxClick={(event) => {
+                      if (event.button === 1) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        closeTab(tabListPaneId, tab.id);
                       }
-                    } else if (event.key === "Home") {
-                      event.preventDefault();
-                      moveTabListFocus(1, "first");
-                    } else if (event.key === "End") {
-                      event.preventDefault();
-                      moveTabListFocus(-1, "last");
-                    }
-                  }}
-                  onKeyUp={(event) => {
-                    if (
-                      event.key === " " &&
-                      !event.nativeEvent.isComposing &&
-                      event.nativeEvent.keyCode !== 229
-                    ) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                    }
-                  }}
-                >
-                  <FileText
-                    className="tab-list-file-icon"
-                    size={16}
-                    strokeWidth={1.6}
-                  />
-                  <span className="tab-list-copy">
-                    <span className="tab-list-name">
-                      {tab.name}
-                      {isDirty(tab) ? (
-                        <span
-                          className="tab-list-dirty-dot"
-                          aria-hidden="true"
-                        />
-                      ) : null}
+                    }}
+                    onMouseDown={(event) => {
+                      if (event.button === 1) {
+                        event.preventDefault();
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (handleTabListReorder(event)) {
+                        return;
+                      }
+                      if (
+                        event.key === " " &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        !event.altKey &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing &&
+                        event.nativeEvent.keyCode !== 229
+                      ) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setActivePaneId(tabListPaneId);
+                        setActiveTabId(tab.id, tabListPaneId);
+                        return;
+                      }
+                      if (event.key === "ArrowDown") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        moveTabListFocus(1);
+                      } else if (event.key === "ArrowUp") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        const items = Array.from(
+                          tabListItemsRef.current?.querySelectorAll<HTMLButtonElement>(
+                            ".tab-list-item",
+                          ) ?? [],
+                        );
+                        if (items[0] === event.currentTarget) {
+                          tabListInputRef.current?.focus();
+                        } else {
+                          moveTabListFocus(-1);
+                        }
+                      } else if (event.key === "Home") {
+                        event.preventDefault();
+                        moveTabListFocus(1, "first");
+                      } else if (event.key === "End") {
+                        event.preventDefault();
+                        moveTabListFocus(-1, "last");
+                      }
+                    }}
+                    onKeyUp={(event) => {
+                      if (
+                        event.key === " " &&
+                        !event.nativeEvent.isComposing &&
+                        event.nativeEvent.keyCode !== 229
+                      ) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }
+                    }}
+                  >
+                    <FileText
+                      className="tab-list-file-icon"
+                      size={16}
+                      strokeWidth={1.6}
+                    />
+                    <span className="tab-list-copy">
+                      <span className="tab-list-name">
+                        <span className="tab-list-name-text">{tab.name}</span>
+                        {isPinned ? (
+                          <Pin
+                            className="tab-list-state-icon tab-list-pin-icon"
+                            size={12}
+                            strokeWidth={1.9}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        {isReadOnly ? (
+                          <Lock
+                            className="tab-list-state-icon tab-list-lock-icon"
+                            size={12}
+                            strokeWidth={1.9}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        {isDirty(tab) ? (
+                          <span
+                            className="tab-list-dirty-dot"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </span>
+                      <span className="tab-list-path">
+                        {stateLabels.length > 0 ? (
+                          <span className="tab-list-state-text">
+                            {stateLabels.join(" · ")} ·{" "}
+                          </span>
+                        ) : null}
+                        {displayPath(tab.path) || text.notSavedYet}
+                      </span>
                     </span>
-                    <span className="tab-list-path">
-                      {displayPath(tab.path) || text.notSavedYet}
-                    </span>
-                  </span>
-                </button>
-              ))
+                  </button>
+                );
+              })
             ) : (
               <div className="tab-list-empty">{text.noMatchingTabs}</div>
             )}
@@ -5279,6 +5580,7 @@ function App() {
             type="button"
             role="menuitem"
             ref={firstTabContextMenuItemRef}
+            disabled={!contextMenuTab || contextMenuTabPinned}
             onClick={() =>
               onTabContextAction("close", contextMenu.paneId, contextMenu.tabId)
             }
@@ -5290,6 +5592,7 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
+            disabled={contextMenuOtherClosableIds.length === 0}
             onClick={() =>
               onTabContextAction(
                 "close-others",
@@ -5304,6 +5607,7 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
+            disabled={contextMenuRightClosableIds.length === 0}
             onClick={() =>
               onTabContextAction(
                 "close-right",
@@ -5318,6 +5622,7 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
+            disabled={contextMenuSavedClosableIds.length === 0}
             onClick={() =>
               onTabContextAction(
                 "close-saved",
@@ -5327,6 +5632,39 @@ function App() {
             }
           >
             <span>{text.closeSavedTabs}</span>
+          </button>
+          <div className="context-menu-separator" role="separator" />
+          <button
+            className="context-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={!contextMenuTab}
+            onClick={() =>
+              onTabContextAction(
+                "toggle-pin",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
+          >
+            <span>{contextMenuTabPinned ? text.unpinTab : text.pinTab}</span>
+          </button>
+          <button
+            className="context-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={!contextMenuTab}
+            onClick={() =>
+              onTabContextAction(
+                "toggle-read-only",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
+          >
+            <span>
+              {contextMenuTabReadOnly ? text.disableReadOnly : text.setReadOnly}
+            </span>
           </button>
           <div className="context-menu-separator" role="separator" />
           <button
@@ -5411,6 +5749,9 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
+            disabled={
+              !contextMenuTab || contextMenuTabPinned || contextMenuTabReadOnly
+            }
             onClick={() =>
               onTabContextAction(
                 "rename",

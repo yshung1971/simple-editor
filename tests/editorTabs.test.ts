@@ -10,12 +10,25 @@ import {
   normalizeLineSeparators,
   samePath,
   tabFromPayload,
+  tabMonogram,
 } from "../src/lib/editorTabs.ts";
 import { EditorState } from "@codemirror/state";
 
 test("fileName supports Windows and POSIX paths", () => {
   assert.equal(fileName("C:\\notes\\today.md"), "today.md");
   assert.equal(fileName("/home/user/today.md"), "today.md");
+});
+
+test("tab monogram uses the first unicode letter or digit and falls back to a bullet", () => {
+  assert.equal(tabMonogram("README.md"), "R");
+  assert.equal(tabMonogram(".env"), "E");
+  assert.equal(tabMonogram("__notes"), "N");
+  assert.equal(tabMonogram("123.txt"), "1");
+  assert.equal(tabMonogram("筆記.md"), "筆");
+  assert.equal(tabMonogram("..."), "•");
+  assert.equal(tabMonogram(" \t  "), "•");
+  assert.equal(tabMonogram("éclair"), "É");
+  assert.equal(tabMonogram("ßeta"), "S");
 });
 
 test("Windows paths compare case-insensitively and normalize extended prefixes", () => {

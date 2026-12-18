@@ -40,6 +40,7 @@ type EditorSearchPanelViewProps = {
 export function EditorSearchPanelView({ view }: EditorSearchPanelViewProps) {
   const query = getSearchQuery(view.state);
   const matchSummary = searchMatchSummary(view.state);
+  const readOnly = view.state.readOnly;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [showReplace, setShowReplace] = useState(Boolean(query.replace));
 
@@ -87,6 +88,9 @@ export function EditorSearchPanelView({ view }: EditorSearchPanelViewProps) {
     }
     if (event.key === "Enter") {
       event.preventDefault();
+      if (readOnly) {
+        return;
+      }
       replaceNext(view);
     }
   };
@@ -214,6 +218,7 @@ export function EditorSearchPanelView({ view }: EditorSearchPanelViewProps) {
             className="simple-find-input simple-find-replace-input"
             name="replace"
             value={query.replace}
+            disabled={readOnly}
             aria-label={view.state.phrase("Replace")}
             placeholder={view.state.phrase("Replace")}
             autoComplete="off"
@@ -225,6 +230,7 @@ export function EditorSearchPanelView({ view }: EditorSearchPanelViewProps) {
             <button
               type="button"
               className="simple-find-action"
+              disabled={readOnly}
               aria-label={view.state.phrase("replace")}
               data-tooltip={view.state.phrase("replace")}
               onMouseDown={keepEditorFocus}
@@ -235,6 +241,7 @@ export function EditorSearchPanelView({ view }: EditorSearchPanelViewProps) {
             <button
               type="button"
               className="simple-find-action"
+              disabled={readOnly}
               aria-label={view.state.phrase("replace all")}
               data-tooltip={view.state.phrase("replace all")}
               onMouseDown={keepEditorFocus}

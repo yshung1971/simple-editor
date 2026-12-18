@@ -95,6 +95,13 @@ export type AppText = {
   line: string;
   column: string;
   tabActions: string;
+  pinTab: string;
+  unpinTab: string;
+  setReadOnly: string;
+  disableReadOnly: string;
+  pinned: string;
+  readOnly: string;
+  unpinBeforeClose: string;
   closeTab: string;
   closeOtherTabs: string;
   closeTabsRight: string;
@@ -214,6 +221,13 @@ const EN_TEXT: AppText = {
   line: "Ln",
   column: "Col",
   tabActions: "Tab actions",
+  pinTab: "Pin Tab",
+  unpinTab: "Unpin Tab",
+  setReadOnly: "Set Read-Only",
+  disableReadOnly: "Disable Read-Only",
+  pinned: "Pinned",
+  readOnly: "Read-Only",
+  unpinBeforeClose: "Unpin this tab before closing it.",
   closeTab: "Close",
   closeOtherTabs: "Close Other Tabs",
   closeTabsRight: "Close Tabs to the Right",
@@ -337,6 +351,13 @@ const ZH_TW_TEXT: AppText = {
   line: "行",
   column: "欄",
   tabActions: "分頁操作",
+  pinTab: "固定分頁",
+  unpinTab: "取消固定分頁",
+  setReadOnly: "設為唯讀",
+  disableReadOnly: "取消唯讀",
+  pinned: "已固定",
+  readOnly: "唯讀",
+  unpinBeforeClose: "請先取消固定此分頁再關閉。",
   closeTab: "關閉",
   closeOtherTabs: "關閉其它索引標籤",
   closeTabsRight: "關閉右邊的項目",
