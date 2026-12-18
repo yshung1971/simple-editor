@@ -5,6 +5,7 @@ import {
   matchesShortcut,
   nextEnabledIndex,
   normalizeShortcut,
+  tabReorderDirection,
   tabIndexForShortcut,
   type AppCommand,
 } from "../src/lib/keyboard.ts";
@@ -132,4 +133,36 @@ test("Alt number shortcuts select numbered tabs and 9 selects the last", () => {
   assert.equal(tabIndexForShortcut("5", 4), null);
   assert.equal(tabIndexForShortcut("9", 4), 3);
   assert.equal(tabIndexForShortcut("0", 4), null);
+});
+
+test("Ctrl Left and Right reorder only without extra modifiers or IME", () => {
+  assert.equal(tabReorderDirection({ key: "ArrowLeft", ctrlKey: true }), -1);
+  assert.equal(tabReorderDirection({ key: "ArrowRight", ctrlKey: true }), 1);
+  assert.equal(tabReorderDirection({ key: "ArrowRight", metaKey: true }), 1);
+  assert.equal(
+    tabReorderDirection({ key: "ArrowUp", ctrlKey: true }, "vertical"),
+    -1,
+  );
+  assert.equal(
+    tabReorderDirection({ key: "ArrowDown", ctrlKey: true }, "vertical"),
+    1,
+  );
+  assert.equal(tabReorderDirection({ key: "ArrowUp", ctrlKey: true }), null);
+  assert.equal(
+    tabReorderDirection({ key: "ArrowDown", ctrlKey: true }, "horizontal"),
+    null,
+  );
+  assert.equal(
+    tabReorderDirection({ key: "ArrowLeft", ctrlKey: true }, "vertical"),
+    null,
+  );
+  assert.equal(tabReorderDirection({ key: "ArrowLeft" }), null);
+  assert.equal(
+    tabReorderDirection({ key: "ArrowLeft", ctrlKey: true, shiftKey: true }),
+    null,
+  );
+  assert.equal(
+    tabReorderDirection({ key: "ArrowRight", ctrlKey: true, keyCode: 229 }),
+    null,
+  );
 });

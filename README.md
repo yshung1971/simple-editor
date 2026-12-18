@@ -428,7 +428,7 @@ Simple Editor 的選單、分頁、設定、確認對話框、Preview 與視窗�
 | 搜尋並切換已開啟分頁 | `Ctrl+P` |
 | 下一個／上一個分頁 | `Ctrl+PageDown`／`Ctrl+PageUp`，桌面版也支援 `Ctrl+Tab`／`Ctrl+Shift+Tab`；瀏覽器 preview 可用 `Alt+PageDown`／`Alt+PageUp` |
 | 直接選第 N 個分頁 | `Alt+1` 至 `Alt+8`；`Alt+9` 選最後一個 |
-| 分頁向左／向右移動 | `Ctrl+Shift+PageUp`／`Ctrl+Shift+PageDown`；瀏覽器 preview 可用 `Ctrl+Alt+PageUp`／`Ctrl+Alt+PageDown` |
+| 分頁重排 | 分頁列聚焦時 `Ctrl+←`／`Ctrl+→`；`Ctrl+P` 清單開啟時 `Ctrl+↑`／`Ctrl+↓`；全域 `Ctrl+Shift+PageUp`／`Ctrl+Shift+PageDown`，瀏覽器 preview 也可用 `Ctrl+Alt+PageUp`／`Ctrl+Alt+PageDown` |
 | 循環焦點 | `F6`／`Shift+F6`：上方工具列 → Editor → 分割線 → Preview |
 | 切換 Markdown preview mode | `Ctrl+Shift+M` |
 | 分頁操作選單 | 分頁聚焦時按 `Shift+F10` 或 Context Menu 鍵 |
@@ -446,6 +446,10 @@ Simple Editor 的選單、分頁、設定、確認對話框、Preview 與視窗�
 - 命令面板輸入搜尋字詞後，用上下方向鍵選取、`Enter` 執行、`Esc` 關閉；不可用的
   命令不會列出。
 - 分頁列只有一個 Tab stop；在分頁列用左右方向鍵切換分頁，不會把焦點跳進編輯器。
+- 分頁列聚焦時，`Ctrl+←`／`Ctrl+→` 會移動目前分頁、保留焦點並自動捲動保持可見；Editor 內的相同按鍵仍是按字移動游標。
+- `Ctrl+P` 開啟分頁清單後，在搜尋框按 `Ctrl+↑`／`Ctrl+↓` 會移動目前分頁；焦點在清單項目時則移動該項目，兩處都會保留焦點。
+- 在 `Ctrl+P` 清單中，`Space` 會切換到焦點所在的分頁但保持清單開啟；`Enter` 則切換並關閉清單。
+- 滑鼠拖曳分頁靠近分頁列左右邊緣時會自動捲動，可跨過目前可見範圍繼續排序。
 - Settings 的分類 tabs 可用方向鍵／`Home`／`End` 切換；所有 modal 都會圈限 Tab
   焦點，`Esc` 取消或關閉後回到原本位置。
 - Preview 取得焦點後可用方向鍵、`PageUp`／`PageDown`、`Home`／`End` 捲動，
@@ -617,7 +621,7 @@ The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.
 | Search and switch open tabs | `Ctrl+P` |
 | Next / previous tab | `Ctrl+PageDown` / `Ctrl+PageUp`; desktop also supports `Ctrl+Tab` / `Ctrl+Shift+Tab`; browser preview can use `Alt+PageDown` / `Alt+PageUp` |
 | Select tab by position | `Alt+1` through `Alt+8`; `Alt+9` selects the last tab |
-| Move tab left / right | `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`; browser preview can use `Ctrl+Alt+PageUp` / `Ctrl+Alt+PageDown` |
+| Reorder tabs | `Ctrl+←` / `Ctrl+→` while a tab is focused; `Ctrl+↑` / `Ctrl+↓` in the `Ctrl+P` tab list; globally `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`, and browser preview can also use `Ctrl+Alt+PageUp` / `Ctrl+Alt+PageDown` |
 | Cycle focus | `F6` / `Shift+F6`: top toolbar → editor → split divider → preview |
 | Cycle Markdown preview mode | `Ctrl+Shift+M` |
 | Open tab actions | `Shift+F10` or the Context Menu key while a tab is focused |
@@ -636,6 +640,15 @@ A focused preview scrolls with standard navigation keys and returns to the
 editor with `Escape`. Modals trap Tab focus and restore focus when closed.
 Shortcuts are suppressed during IME composition, and Vim single-key commands
 continue to be handled by CodeMirror.
+While a tab is focused, `Ctrl+←` / `Ctrl+→` reorders that tab, keeps focus on
+it, and scrolls the tab strip to keep it visible. The same keys inside the
+editor retain word-by-word cursor movement.
+In the `Ctrl+P` tab list, `Ctrl+↑` / `Ctrl+↓` reorders the active tab from the
+search field, or the focused row when a list item has focus.
+In the same list, `Space` switches to the focused tab without closing the list,
+while `Enter` switches and closes it.
+Dragging a tab near either end of the tab strip scrolls it automatically so the
+tab can be moved beyond the currently visible range.
 
 ### Validation
 

@@ -32,6 +32,7 @@
   --danger: #c95040;
   --amber: #9a6419;
   --tab-dirty: #b63d7a;
+  --focus-ring-width: 1px;
   --active-line: rgba(15, 31, 43, 0.035);
   --selection: rgba(11, 137, 119, 0.2);
   --search-match: rgba(154, 100, 25, 0.16);
@@ -125,7 +126,7 @@ button {
 
 button:focus-visible,
 [role="button"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -567,7 +568,7 @@ button:focus-visible,
 
 .tab:focus-visible {
   z-index: 1;
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -1259,7 +1260,7 @@ button:focus-visible,
 }
 
 .markdown-preview:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: -3px;
 }
 
@@ -1422,7 +1423,7 @@ button:focus-visible,
 }
 
 .simple-find-action:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -2459,7 +2460,7 @@ button:focus-visible,
 }
 
 .settings-content:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: -3px;
 }
 

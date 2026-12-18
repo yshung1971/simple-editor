@@ -160,3 +160,23 @@ export function tabIndexForShortcut(key: string, count: number) {
   }
   return number - 1 < count ? number - 1 : null;
 }
+
+export function tabReorderDirection(
+  event: KeyLike,
+  axis: "horizontal" | "vertical" = "horizontal",
+) {
+  if (event.isComposing || event.keyCode === 229) {
+    return null;
+  }
+  const backwardKey = axis === "horizontal" ? "ArrowLeft" : "ArrowUp";
+  const forwardKey = axis === "horizontal" ? "ArrowRight" : "ArrowDown";
+  if (
+    !(event.ctrlKey || event.metaKey) ||
+    event.altKey ||
+    event.shiftKey ||
+    (event.key !== backwardKey && event.key !== forwardKey)
+  ) {
+    return null;
+  }
+  return event.key === backwardKey ? -1 : 1;
+}

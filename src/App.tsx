@@ -44,6 +44,7 @@ import {
   matchesShortcut,
   nextEnabledIndex,
   tabIndexForShortcut,
+  tabReorderDirection,
   type AppCommand,
 } from "./lib/keyboard";
 import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
@@ -435,22 +436,29 @@ function App() {
     });
   }, []);
 
-  const revealActiveTab = useCallback(() => {
-    const strip = tabStripRef.current;
-    if (!strip || !activeTabId) {
+  const revealTab = useCallback(
+    (tabId: string | null) => {
+      const strip = tabStripRef.current;
+      if (!strip) {
+        return;
+      }
+      if (tabId) {
+        const target = Array.from(
+          strip.querySelectorAll<HTMLElement>("[data-tab-id]"),
+        ).find((element) => element.dataset.tabId === tabId);
+        target?.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+        });
+      }
       updateTabScrollState();
-      return;
-    }
+    },
+    [updateTabScrollState],
+  );
 
-    const activeElement = strip.querySelector<HTMLElement>(
-      `[data-tab-id="${activeTabId}"]`,
-    );
-    activeElement?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-    });
-    updateTabScrollState();
-  }, [activeTabId, updateTabScrollState]);
+  const revealActiveTab = useCallback(() => {
+    revealTab(activeTabId);
+  }, [activeTabId, revealTab]);
 
   const selectTabFromList = useCallback(
     (tabId: string) => {
@@ -1224,6 +1232,102 @@ function App() {
   }, [updateTabDropTarget]);
 
   useEffect(() => {
+    let autoScrollFrame: number | null = null;
+    let pointerX = 0;
+    let pointerY = 0;
+
+    const stopAutoScroll = () => {
+      if (autoScrollFrame !== null) {
+        window.cancelAnimationFrame(autoScrollFrame);
+        autoScrollFrame = null;
+      }
+    };
+
+    const updateDropTargetAt = (clientX: number, clientY: number) => {
+      const drag = tabPointerDragRef.current;
+      if (!drag) {
+        return;
+      }
+      const target = document
+        .elementFromPoint(clientX, clientY)
+        ?.closest<HTMLElement>(".tab[data-tab-id]");
+      const targetId = target?.dataset.tabId;
+      if (!target || !targetId || targetId === drag.sourceId) {
+        updateTabDropTarget(null);
+        return;
+      }
+
+      const bounds = target.getBoundingClientRect();
+      const edge =
+        clientX < bounds.left + bounds.width / 2 ? "before" : "after";
+      const current = tabDropTargetRef.current;
+      if (current?.tabId !== targetId || current.edge !== edge) {
+        updateTabDropTarget({ tabId: targetId, edge });
+      }
+    };
+
+    // Keep scrolling while a dragged tab stays near either end of the strip.
+    const scrollStep = () => {
+      autoScrollFrame = null;
+      const drag = tabPointerDragRef.current;
+      const strip = tabStripRef.current;
+      if (!drag?.dragging || !strip) {
+        return;
+      }
+
+      const bounds = strip.getBoundingClientRect();
+      const edgeSize = Math.min(56, Math.max(32, bounds.width * 0.22));
+      const maxScrollLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      if (
+        maxScrollLeft <= 0 ||
+        pointerY < bounds.top - 24 ||
+        pointerY > bounds.bottom + 24
+      ) {
+        return;
+      }
+
+      let direction: -1 | 0 | 1 = 0;
+      let proximity = 0;
+      if (pointerX <= bounds.left + edgeSize) {
+        direction = -1;
+        proximity = (bounds.left + edgeSize - pointerX) / edgeSize;
+      } else if (pointerX >= bounds.right - edgeSize) {
+        direction = 1;
+        proximity = (pointerX - (bounds.right - edgeSize)) / edgeSize;
+      }
+      if (direction === 0) {
+        return;
+      }
+
+      const canScroll =
+        direction < 0
+          ? strip.scrollLeft > 0
+          : strip.scrollLeft < maxScrollLeft - 0.5;
+      if (!canScroll) {
+        return;
+      }
+
+      const speed = 4 + Math.ceil(clamp(proximity, 0.2, 1) * 18);
+      const nextScrollLeft = clamp(
+        strip.scrollLeft + direction * speed,
+        0,
+        maxScrollLeft,
+      );
+      if (Math.abs(nextScrollLeft - strip.scrollLeft) < 0.1) {
+        return;
+      }
+
+      strip.scrollLeft = nextScrollLeft;
+      updateDropTargetAt(pointerX, pointerY);
+      const canContinue =
+        direction < 0
+          ? strip.scrollLeft > 0.5
+          : strip.scrollLeft < maxScrollLeft - 0.5;
+      if (canContinue) {
+        autoScrollFrame = window.requestAnimationFrame(scrollStep);
+      }
+    };
+
     const onPointerMove = (event: PointerEvent) => {
       const drag = tabPointerDragRef.current;
       if (!drag || drag.pointerId !== event.pointerId) {
@@ -1243,21 +1347,28 @@ function App() {
       }
 
       event.preventDefault();
-      const target = document
-        .elementFromPoint(event.clientX, event.clientY)
-        ?.closest<HTMLElement>(".tab[data-tab-id]");
-      const targetId = target?.dataset.tabId;
-      if (!target || !targetId || targetId === drag.sourceId) {
-        updateTabDropTarget(null);
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      updateDropTargetAt(pointerX, pointerY);
+
+      const strip = tabStripRef.current;
+      if (!strip) {
+        stopAutoScroll();
         return;
       }
-
-      const bounds = target.getBoundingClientRect();
-      const edge =
-        event.clientX < bounds.left + bounds.width / 2 ? "before" : "after";
-      const current = tabDropTargetRef.current;
-      if (current?.tabId !== targetId || current.edge !== edge) {
-        updateTabDropTarget({ tabId: targetId, edge });
+      const bounds = strip.getBoundingClientRect();
+      const edgeSize = Math.min(56, Math.max(32, bounds.width * 0.22));
+      const nearScrollEdge =
+        pointerY >= bounds.top - 24 &&
+        pointerY <= bounds.bottom + 24 &&
+        (pointerX <= bounds.left + edgeSize ||
+          pointerX >= bounds.right - edgeSize);
+      if (nearScrollEdge) {
+        if (autoScrollFrame === null) {
+          autoScrollFrame = window.requestAnimationFrame(scrollStep);
+        }
+      } else {
+        stopAutoScroll();
       }
     };
 
@@ -1277,6 +1388,7 @@ function App() {
           moveTab(drag.sourceId, target.tabId, target.edge);
         }
       }
+      stopAutoScroll();
       clearTabDrag();
     };
 
@@ -1287,6 +1399,7 @@ function App() {
       finishPointerDrag(event, true);
     };
     const onWindowBlur = () => {
+      stopAutoScroll();
       clearTabDrag();
     };
 
@@ -1298,6 +1411,7 @@ function App() {
     window.addEventListener("blur", onWindowBlur);
 
     return () => {
+      stopAutoScroll();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
@@ -1947,21 +2061,43 @@ function App() {
     [],
   );
 
-  const moveActiveTab = useCallback((direction: -1 | 1) => {
-    setTabs((current) => {
-      const index = current.findIndex(
-        (tab) => tab.id === activeTabIdRef.current,
-      );
+  const moveTabByDirection = useCallback(
+    (tabId: string, direction: -1 | 1) => {
+      const current = tabsRef.current;
+      const index = current.findIndex((tab) => tab.id === tabId);
       const targetIndex = index + direction;
       if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
-        return current;
+        return;
       }
-      const next = [...current];
-      const [tab] = next.splice(index, 1);
-      next.splice(targetIndex, 0, tab);
-      return next;
-    });
-  }, []);
+      setTabs((current) => {
+        const liveIndex = current.findIndex((tab) => tab.id === tabId);
+        const liveTargetIndex = liveIndex + direction;
+        if (
+          liveIndex < 0 ||
+          liveTargetIndex < 0 ||
+          liveTargetIndex >= current.length
+        ) {
+          return current;
+        }
+        const next = [...current];
+        const [tab] = next.splice(liveIndex, 1);
+        next.splice(liveTargetIndex, 0, tab);
+        return next;
+      });
+      window.requestAnimationFrame(() => revealTab(tabId));
+    },
+    [revealTab],
+  );
+
+  const moveActiveTab = useCallback(
+    (direction: -1 | 1) => {
+      const tabId = activeTabIdRef.current;
+      if (tabId) {
+        moveTabByDirection(tabId, direction);
+      }
+    },
+    [moveTabByDirection],
+  );
 
   const openVimFile = useCallback(
     (path?: string) => {
@@ -2026,6 +2162,7 @@ function App() {
           ).find((element) => element.dataset.tabId === tabId)
         : null;
       target?.focus();
+      target?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   }, []);
 
@@ -3185,6 +3322,31 @@ function App() {
     ) {
       return;
     }
+    const reorderDirection = tabReorderDirection({
+      key: event.key,
+      code: event.code,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      shiftKey: event.shiftKey,
+      isComposing: event.nativeEvent.isComposing,
+      keyCode: event.nativeEvent.keyCode,
+    });
+    if (reorderDirection !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      const count = tabsRef.current.length;
+      const targetIndex = tabIndex + reorderDirection;
+      if (targetIndex < 0 || targetIndex >= count) {
+        return;
+      }
+      const tab = tabsRef.current[tabIndex];
+      moveActiveTab(reorderDirection);
+      if (tab) {
+        restoreTabFocus(tab.id);
+      }
+      return;
+    }
     if (event.key === "F2") {
       event.preventDefault();
       event.stopPropagation();
@@ -3250,6 +3412,58 @@ function App() {
               : items.length - 1
             : (current + direction + items.length) % items.length;
     items[next]?.focus();
+  };
+
+  const handleTabListReorder = (event: React.KeyboardEvent) => {
+    const direction = tabReorderDirection(
+      {
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        isComposing: event.nativeEvent.isComposing,
+        keyCode: event.nativeEvent.keyCode,
+      },
+      "vertical",
+    );
+    if (direction === null) {
+      return false;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    const focusedItem =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>(".tab-list-item[data-tab-id]")
+        : null;
+    const focusedTabId = focusedItem?.dataset.tabId;
+    const tabId = focusedTabId ?? activeTabIdRef.current;
+    if (!tabId) {
+      return true;
+    }
+    const current = tabsRef.current;
+    const index = current.findIndex((tab) => tab.id === tabId);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
+      return true;
+    }
+
+    moveTabByDirection(tabId, direction);
+    window.requestAnimationFrame(() => {
+      if (focusedTabId) {
+        const target = Array.from(
+          tabListItemsRef.current?.querySelectorAll<HTMLElement>(
+            ".tab-list-item[data-tab-id]",
+          ) ?? [],
+        ).find((element) => element.dataset.tabId === focusedTabId);
+        target?.focus();
+      } else {
+        tabListInputRef.current?.focus();
+      }
+    });
+    return true;
   };
 
   return (
@@ -3670,7 +3884,7 @@ function App() {
               role="tab"
               aria-selected={tab.id === activeTabId}
               aria-label={displayPath(tab.path) || tab.name}
-              aria-keyshortcuts="F2 Shift+F10"
+              aria-keyshortcuts="F2 Shift+F10 Control+ArrowLeft Control+ArrowRight"
               tabIndex={
                 renamingTabId === tab.id ? -1 : tab.id === activeTabId ? 0 : -1
               }
@@ -4213,8 +4427,12 @@ function App() {
               value={tabListQuery}
               placeholder={text.searchOpenTabs}
               aria-label={text.searchOpenTabs}
+              aria-keyshortcuts="Control+ArrowUp Control+ArrowDown"
               onChange={(event) => setTabListQuery(event.target.value)}
               onKeyDown={(event) => {
+                if (handleTabListReorder(event)) {
+                  return;
+                }
                 if (
                   event.nativeEvent.isComposing ||
                   event.nativeEvent.keyCode === 229
@@ -4251,6 +4469,7 @@ function App() {
                   type="button"
                   role="option"
                   aria-selected={tab.id === activeTabId}
+                  aria-keyshortcuts="Control+ArrowUp Control+ArrowDown"
                   data-tooltip={displayPath(tab.path) || tab.name}
                   onClick={() => selectTabFromList(tab.id)}
                   onAuxClick={(event) => {
@@ -4266,6 +4485,23 @@ function App() {
                     }
                   }}
                   onKeyDown={(event) => {
+                    if (handleTabListReorder(event)) {
+                      return;
+                    }
+                    if (
+                      event.key === " " &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.altKey &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing &&
+                      event.nativeEvent.keyCode !== 229
+                    ) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setActiveTabId(tab.id);
+                      return;
+                    }
                     if (event.key === "ArrowDown") {
                       event.preventDefault();
                       event.stopPropagation();
@@ -4289,6 +4525,16 @@ function App() {
                     } else if (event.key === "End") {
                       event.preventDefault();
                       moveTabListFocus(-1, "last");
+                    }
+                  }}
+                  onKeyUp={(event) => {
+                    if (
+                      event.key === " " &&
+                      !event.nativeEvent.isComposing &&
+                      event.nativeEvent.keyCode !== 229
+                    ) {
+                      event.preventDefault();
+                      event.stopPropagation();
                     }
                   }}
                 >
