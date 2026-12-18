@@ -38,6 +38,24 @@ test("keyboard shortcuts normalize modifiers and physical letter keys", () => {
   );
   assert.equal(
     normalizeShortcut({
+      key: "|",
+      code: "Backslash",
+      ctrlKey: true,
+      shiftKey: true,
+    }),
+    "Ctrl+Shift+\\",
+  );
+  assert.equal(
+    normalizeShortcut({
+      key: "\\",
+      code: "Backslash",
+      ctrlKey: true,
+      altKey: true,
+    }),
+    "Ctrl+Alt+\\",
+  );
+  assert.equal(
+    normalizeShortcut({
       key: "p",
       code: "KeyP",
       ctrlKey: true,
@@ -71,6 +89,20 @@ test("matchesShortcut rejects partial and unrelated combinations", () => {
       "Ctrl+P",
     ),
     false,
+  );
+  assert.equal(
+    matchesShortcut(
+      { key: "|", code: "Backslash", ctrlKey: true, shiftKey: true },
+      "Ctrl+Shift+\\",
+    ),
+    true,
+  );
+  assert.equal(
+    matchesShortcut(
+      { key: "\\", code: "Backslash", ctrlKey: true, altKey: true },
+      "Ctrl+Alt+\\",
+    ),
+    true,
   );
 });
 

@@ -144,7 +144,10 @@ const MAX_ZOOM = 2;
 const ZOOM_STEP = 0.1;
 const TOGGLE_LINE_NUMBERS_SHORTCUT = "Ctrl+Shift+L";
 const TOGGLE_WORD_WRAP_SHORTCUT = "Alt+Z";
-type AppSubmenu = "file" | "edit" | "tools";
+const FOCUS_OTHER_PANE_SHORTCUT = "Ctrl+\\";
+const MOVE_TO_OTHER_PANE_SHORTCUT = "Ctrl+Shift+\\";
+const CLONE_TO_OTHER_PANE_SHORTCUT = "Ctrl+Alt+\\";
+type AppSubmenu = "file" | "edit" | "view" | "tools";
 const MIN_SPLIT = 0.25;
 const MAX_SPLIT = 0.75;
 const DIVIDER_SIZE = 7;
@@ -364,6 +367,17 @@ function App() {
     },
     [],
   );
+  const toggleActivePane = useCallback(() => {
+    const nextPaneId = otherPaneId(activePaneIdRef.current);
+    if (!panesRef.current.some((pane) => pane.id === nextPaneId)) {
+      return;
+    }
+    preserveTabFocusOnEditorMountRef.current = false;
+    setActivePaneId(nextPaneId, panesRef.current);
+    window.requestAnimationFrame(() => {
+      editorPaneRefs.current[nextPaneId]?.focus();
+    });
+  }, [setActivePaneId]);
   const toggleLineNumbers = useCallback(() => {
     setEditorSettings((current) => ({
       ...current,
@@ -2841,6 +2855,11 @@ function App() {
   const contextMenuCanClone = contextMenu
     ? !isTabInPane(panes, otherPaneId(contextMenu.paneId), contextMenu.tabId)
     : false;
+  const canMoveActiveTabToOtherPane =
+    Boolean(activeTab) && (panes.length > 1 || activePaneTabIds.length > 1);
+  const canCloneActiveTabToOtherPane =
+    Boolean(activeTab) &&
+    !isTabInPane(panes, otherPaneId(activePaneId), activeTabId ?? "");
   const editorMenuItems = useMemo<
     Array<{
       command: EditorCommand;
@@ -3136,7 +3155,8 @@ function App() {
         id: "tabs.moveToOtherView",
         category: "tabs",
         label: text.moveToOtherView,
-        enabled: Boolean(activeTab),
+        shortcut: MOVE_TO_OTHER_PANE_SHORTCUT,
+        enabled: canMoveActiveTabToOtherPane,
         keywords: "pane split move view",
         run: () => {
           const tabId = activeTabIdRef.current;
@@ -3149,9 +3169,8 @@ function App() {
         id: "tabs.cloneToOtherView",
         category: "tabs",
         label: text.cloneToOtherView,
-        enabled:
-          Boolean(activeTab) &&
-          !isTabInPane(panes, otherPaneId(activePaneId), activeTabId ?? ""),
+        shortcut: CLONE_TO_OTHER_PANE_SHORTCUT,
+        enabled: canCloneActiveTabToOtherPane,
         keywords: "pane split clone duplicate view",
         run: () => {
           const tabId = activeTabIdRef.current;
@@ -3329,6 +3348,15 @@ function App() {
         run: () => editorPaneRef.current?.focus(),
       },
       {
+        id: "view.focusOtherPane",
+        category: "view",
+        label: text.focusOtherPane,
+        shortcut: FOCUS_OTHER_PANE_SHORTCUT,
+        enabled: panes.length > 1,
+        keywords: "pane switch focus left right editor split",
+        run: toggleActivePane,
+      },
+      {
         id: "view.focusPreview",
         category: "view",
         label: text.focusPreview,
@@ -3449,12 +3477,12 @@ function App() {
     return commands;
   }, [
     activeTab,
-    activeTabId,
-    activePaneId,
     activePaneTabIds,
     activePaneTabs,
     activeTabIndex,
     beginTabRename,
+    canCloneActiveTabToOtherPane,
+    canMoveActiveTabToOtherPane,
     changeZoom,
     cloneSelectedTabToOtherView,
     closeApp,
@@ -3487,6 +3515,7 @@ function App() {
     text,
     themeMode,
     toggleAppWindowMaximized,
+    toggleActivePane,
     toggleLineNumbers,
     toggleThemeMode,
     toggleWordWrap,
@@ -4631,6 +4660,93 @@ function App() {
                         <kbd>{shortcut}</kbd>
                       </button>
                     ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="menu-parent">
+                <button
+                  className="menu-item menu-parent-trigger"
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={appSubmenu === "view"}
+                  onMouseEnter={() => setAppSubmenu("view")}
+                  onClick={() =>
+                    setAppSubmenu((current) =>
+                      current === "view" ? null : "view",
+                    )
+                  }
+                >
+                  <span>{text.view}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={`menu-chevron ${
+                      appSubmenu === "view" ? "is-open" : ""
+                    }`}
+                    size={14}
+                  />
+                </button>
+                {appSubmenu === "view" ? (
+                  <div
+                    className="app-submenu"
+                    role="menu"
+                    aria-label={text.view}
+                  >
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!hasTwoPanes}
+                      aria-keyshortcuts={"Control+\\"}
+                      onClick={() => {
+                        closeApplicationMenu();
+                        toggleActivePane();
+                      }}
+                    >
+                      <span>{text.focusOtherPane}</span>
+                      <kbd>{FOCUS_OTHER_PANE_SHORTCUT}</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!canMoveActiveTabToOtherPane}
+                      aria-keyshortcuts={"Control+Shift+\\"}
+                      onClick={() => {
+                        closeApplicationMenu();
+                        const tabId = activeTabIdRef.current;
+                        if (tabId) {
+                          moveSelectedTabToOtherView(
+                            activePaneIdRef.current,
+                            tabId,
+                          );
+                        }
+                      }}
+                    >
+                      <span>{text.moveToOtherView}</span>
+                      <kbd>{MOVE_TO_OTHER_PANE_SHORTCUT}</kbd>
+                    </button>
+                    <button
+                      className="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!canCloneActiveTabToOtherPane}
+                      aria-keyshortcuts={"Control+Alt+\\"}
+                      onClick={() => {
+                        closeApplicationMenu();
+                        const tabId = activeTabIdRef.current;
+                        if (tabId) {
+                          cloneSelectedTabToOtherView(
+                            activePaneIdRef.current,
+                            tabId,
+                          );
+                        }
+                      }}
+                    >
+                      <span>{text.cloneToOtherView}</span>
+                      <kbd>{CLONE_TO_OTHER_PANE_SHORTCUT}</kbd>
+                    </button>
                   </div>
                 ) : null}
               </div>

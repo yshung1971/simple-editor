@@ -30,6 +30,7 @@ export type AppText = {
   commandPalettePlaceholder: string;
   noMatchingCommands: string;
   focusEditor: string;
+  focusOtherPane: string;
   focusPreview: string;
   focusSplitDivider: string;
   focusNextRegion: string;
@@ -148,6 +149,7 @@ const EN_TEXT: AppText = {
   commandPalettePlaceholder: "Type a command...",
   noMatchingCommands: "No matching commands",
   focusEditor: "Focus editor",
+  focusOtherPane: "Focus other pane",
   focusPreview: "Focus preview",
   focusSplitDivider: "Focus split divider",
   focusNextRegion: "Focus next region",
@@ -270,6 +272,7 @@ const ZH_TW_TEXT: AppText = {
   commandPalettePlaceholder: "輸入命令...",
   noMatchingCommands: "沒有符合的命令",
   focusEditor: "聚焦編輯器",
+  focusOtherPane: "切換到另一編輯窗格",
   focusPreview: "聚焦預覽",
   focusSplitDivider: "聚焦分割線",
   focusNextRegion: "聚焦下一個區域",

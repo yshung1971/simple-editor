@@ -24,6 +24,9 @@ export type AppCommand = {
 };
 
 function normalizedKey(event: KeyLike) {
+  if (event.code === "Backslash") {
+    return "\\";
+  }
   if (event.code?.startsWith("Key")) {
     return event.code.slice(3);
   }
