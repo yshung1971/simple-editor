@@ -84,6 +84,10 @@ export type AppText = {
   preview: string;
   resizeEditorPreview: string;
   resizeEditorPreviewHelp: string;
+  resizeEditorPanes: string;
+  resizeEditorPanesHelp: string;
+  moveToOtherView: string;
+  cloneToOtherView: string;
   emptyTitle: string;
   emptyDescription: string;
   notSavedYet: string;
@@ -198,6 +202,10 @@ const EN_TEXT: AppText = {
   preview: "Preview",
   resizeEditorPreview: "Resize editor and preview",
   resizeEditorPreviewHelp: "Drag to resize. Double-click to reset.",
+  resizeEditorPanes: "Resize editor panes",
+  resizeEditorPanesHelp: "Drag to resize. Double-click to reset.",
+  moveToOtherView: "Move to Other View",
+  cloneToOtherView: "Clone to Other View",
   emptyTitle: "Open a text file",
   emptyDescription: "Start with an existing document or create a blank one.",
   notSavedYet: "Not saved yet",
@@ -316,6 +324,10 @@ const ZH_TW_TEXT: AppText = {
   preview: "預覽",
   resizeEditorPreview: "調整編輯器與預覽大小",
   resizeEditorPreviewHelp: "拖曳調整大小，按兩下重設。",
+  resizeEditorPanes: "調整編輯窗格大小",
+  resizeEditorPanesHelp: "拖曳調整大小，按兩下重設。",
+  moveToOtherView: "移至另一檢視",
+  cloneToOtherView: "複製到另一檢視",
   emptyTitle: "開啟文字檔",
   emptyDescription: "開啟既有文件，或建立空白檔案。",
   notSavedYet: "尚未儲存",

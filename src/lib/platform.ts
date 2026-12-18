@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  EditorPaneState,
   EditorTab,
+  EditorViewState,
   FilePayload,
   UserSettings,
   WindowSettings,
@@ -22,11 +24,27 @@ const MAX_INLINE_WORKSPACE_TAB_LENGTH = 1024 * 1024;
 
 type StoredWorkspaceSnapshot = Omit<
   WorkspaceSnapshot,
-  "version" | "previewMode"
+  | "version"
+  | "previewMode"
+  | "tabs"
+  | "panes"
+  | "activePaneId"
+  | "paneSplitPercent"
 > & {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   previewMode?: WorkspaceSnapshot["previewMode"];
   previewVisible?: boolean;
+  panes?: EditorPaneState[];
+  activePaneId?: WorkspaceSnapshot["activePaneId"];
+  paneSplitPercent?: number;
+  tabs: Array<
+    EditorTab & {
+      cursor?: number;
+      line?: number;
+      column?: number;
+      scrollTop?: number;
+    }
+  >;
 };
 
 function fileName(path: string) {
@@ -371,6 +389,106 @@ export function cacheWorkspace(snapshot: WorkspaceSnapshot) {
   }
 }
 
+function normalizeStoredViewState(
+  raw: Partial<EditorViewState> | undefined,
+  contentLength: number,
+): EditorViewState {
+  const cursor = Math.min(
+    contentLength,
+    Math.max(0, Math.trunc(Number(raw?.cursor) || 0)),
+  );
+  return {
+    cursor,
+    line:
+      Number.isFinite(raw?.line) && Number(raw?.line) > 0
+        ? Math.trunc(Number(raw?.line))
+        : 1,
+    column:
+      Number.isFinite(raw?.column) && Number(raw?.column) > 0
+        ? Math.trunc(Number(raw?.column))
+        : 1,
+    scrollTop: Math.max(0, Number(raw?.scrollTop) || 0),
+  };
+}
+
+function normalizeRestoredPanes(
+  rawPanes: EditorPaneState[] | undefined,
+  tabs: Array<
+    EditorTab & {
+      cursor?: number;
+      line?: number;
+      column?: number;
+      scrollTop?: number;
+    }
+  >,
+  legacyActiveTabId: string | null,
+): EditorPaneState[] {
+  const tabById = new Map(tabs.map((tab) => [tab.id, tab]));
+  const panes: EditorPaneState[] = [];
+
+  for (const paneId of ["left", "right"] as const) {
+    const rawPane = rawPanes?.find((pane) => pane?.id === paneId);
+    if (!rawPane || !Array.isArray(rawPane.tabIds)) {
+      continue;
+    }
+    const tabIds = [
+      ...new Set(
+        rawPane.tabIds.filter(
+          (tabId): tabId is string =>
+            typeof tabId === "string" && tabById.has(tabId),
+        ),
+      ),
+    ];
+    if (tabIds.length === 0) {
+      continue;
+    }
+    const activeTabId = tabIds.includes(rawPane.activeTabId ?? "")
+      ? rawPane.activeTabId
+      : tabIds[0];
+    panes.push({
+      id: paneId,
+      tabIds,
+      activeTabId,
+      viewStates: Object.fromEntries(
+        tabIds.map((tabId) => [
+          tabId,
+          normalizeStoredViewState(
+            rawPane.viewStates?.[tabId],
+            tabById.get(tabId)?.content.length ?? 0,
+          ),
+        ]),
+      ),
+    });
+  }
+
+  if (panes.length === 0) {
+    const tabIds = tabs.map((tab) => tab.id);
+    return [
+      {
+        id: "left",
+        tabIds,
+        activeTabId: tabIds.includes(legacyActiveTabId ?? "")
+          ? legacyActiveTabId
+          : (tabIds[0] ?? null),
+        viewStates: Object.fromEntries(
+          tabs.map((tab) => [
+            tab.id,
+            normalizeStoredViewState(tab, tab.content.length),
+          ]),
+        ),
+      },
+    ];
+  }
+
+  if (panes.length === 1) {
+    return [{ ...panes[0], id: "left" }];
+  }
+  return [
+    { ...panes[0], id: "left" },
+    { ...panes[1], id: "right" },
+  ];
+}
+
 export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
   try {
     const localRaw = localStorage.getItem(SESSION_KEY);
@@ -380,7 +498,10 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
     const candidates = [localRaw, nativeRaw]
       .filter((value): value is string => Boolean(value))
       .map((value) => JSON.parse(value) as StoredWorkspaceSnapshot)
-      .filter((value) => value.version === 1 || value.version === 2);
+      .filter(
+        (value) =>
+          value.version === 1 || value.version === 2 || value.version === 3,
+      );
 
     if (candidates.length === 0) {
       return null;
@@ -388,7 +509,7 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
     const restored = candidates.sort(
       (left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0),
     )[0];
-    const tabs: EditorTab[] = [];
+    const tabs: StoredWorkspaceSnapshot["tabs"] = [];
     for (const tab of restored.tabs) {
       if (!tab.contentDeferred || !tab.path) {
         tabs.push({ ...tab, encoding: tab.encoding || "UTF-8" });
@@ -411,11 +532,46 @@ export async function restoreWorkspace(): Promise<WorkspaceSnapshot | null> {
       restored.previewMode,
       restored.previewVisible,
     );
+    const rawPanes = normalizeRestoredPanes(
+      restored.panes,
+      tabs,
+      restored.activeTabId,
+    );
+    const referencedIds = new Set(rawPanes.flatMap((pane) => pane.tabIds));
+    const normalizedTabs: EditorTab[] = tabs
+      .filter((tab) => referencedIds.has(tab.id))
+      .map((tab) => ({
+        id: tab.id,
+        path: tab.path,
+        name: tab.name,
+        content: tab.content,
+        savedContent: tab.savedContent,
+        encoding: tab.encoding || "UTF-8",
+        ...(tab.contentDeferred ? { contentDeferred: true } : {}),
+      }));
+    const panes = normalizeRestoredPanes(
+      rawPanes,
+      normalizedTabs,
+      restored.activeTabId,
+    );
+    const activePaneId =
+      restored.activePaneId &&
+      panes.some((pane) => pane.id === restored.activePaneId)
+        ? restored.activePaneId
+        : "left";
     return {
       ...restored,
-      version: 2,
+      version: 3,
       previewMode,
-      tabs,
+      tabs: normalizedTabs,
+      panes,
+      activePaneId,
+      paneSplitPercent: Math.min(
+        0.75,
+        Math.max(0.25, Number(restored.paneSplitPercent) || 0.5),
+      ),
+      activeTabId:
+        panes.find((pane) => pane.id === activePaneId)?.activeTabId ?? null,
       recentPaths: normalizeRecentPaths(restored.recentPaths),
     };
   } catch {

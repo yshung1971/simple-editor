@@ -44,7 +44,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 
 | 類別     | 功能                                                               |
 | -------- | ------------------------------------------------------------------ |
-| 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排 |
+| 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排；單一 instance 支援左右 editor pane，分頁可移至另一 pane 或 Clone（同一文件雙向即時同步） |
 | 搜尋     | 底部單列 Find／Replace、大小寫／全字／Regex、匹配數量與上下導覽、Go to Line、可搜尋的分頁清單 |
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
 | Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉 |
@@ -55,7 +55,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
 | 鍵盤操作 | `F10` 選單、`F1`／`Ctrl+Shift+P` 命令面板、`Ctrl+P` 分頁搜尋、`F6` 焦點循環、方向鍵分頁與選單導覽、對話框焦點圈限與關閉後還焦 |
 | 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
-| 工作恢復 | Hot exit 恢復分頁、內容、游標與捲動位置                            |
+| 工作恢復 | Hot exit 恢復分頁、內容、左右 pane、Clone、游標與捲動位置；所有視窗仍共用單一全域 snapshot |
 | 外部變更 | 回到視窗或切換分頁時自動檢查磁碟上的檔案變更，也可使用 `F5` 或右鍵選單重新載入 |
 
 ### 支援的檔案格式
@@ -382,7 +382,7 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
 
 | 欄位                          | Available values      | 預設      | 說明                                                      |
 | ----------------------------- | --------------------- | --------- | --------------------------------------------------------- |
-| `behavior.restoreUnsavedTabs` | `true`、`false`       | `true`    | 啟用 hot exit，恢復分頁、內容、游標與捲動位置             |
+| `behavior.restoreUnsavedTabs` | `true`、`false`       | `true`    | 啟用 hot exit，恢復分頁、內容、左右 pane、Clone、游標與捲動位置 |
 | `behavior.confirmOnClose`     | `true`、`false`       | `true`    | 關閉未儲存「分頁」時顯示確認；關閉整個視窗仍使用 hot exit |
 | `behavior.instanceMode`       | `"single"`、`"multi"` | `"multi"` | `single` 重用既有視窗；`multi` 允許獨立 process／window   |
 | `behavior.recentFilesLimit`   | 整數 `3`–`10`         | `5`       | File → Recently Opened 顯示的檔案數量                     |
@@ -518,6 +518,9 @@ not a fork of Zed or VS Code.
 - Portable Windows x64 executable
 - Multi-tab UTF-8/UTF-16/UTF-32/ANSI/Big5 editing with encoding detection,
   original-encoding saves, and hot-exit recovery
+- Single-instance left/right editor panes with Move to Other View and Clone to
+  Other View; cloned views share live document edits while keeping independent
+  cursors and scroll positions
 - GFM Markdown preview, sanitized HTML, and Mermaid diagrams
 - Markdown preview modes for editor only, split editor + preview, and preview
   only, with click synchronization in split view
@@ -649,6 +652,9 @@ In the same list, `Space` switches to the focused tab without closing the list,
 while `Enter` switches and closes it.
 Dragging a tab near either end of the tab strip scrolls it automatically so the
 tab can be moved beyond the currently visible range.
+The tab actions menu also provides Move to Other View and Clone to Other View.
+Cloned views share one live document; closing one clone keeps the other view
+open, and closing the final dirty view asks for confirmation.
 
 ### Validation
 

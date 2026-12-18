@@ -12,17 +12,30 @@ export type EditorTab = {
   content: string;
   savedContent: string;
   encoding: string;
+  contentDeferred?: boolean;
+};
+
+export type EditorViewState = {
   cursor: number;
   line?: number;
   column?: number;
   scrollTop: number;
-  contentDeferred?: boolean;
+};
+
+export type EditorPaneState = {
+  id: "left" | "right";
+  tabIds: string[];
+  activeTabId: string | null;
+  viewStates: Record<string, EditorViewState>;
 };
 
 export type WorkspaceSnapshot = {
-  version: 2;
+  version: 3;
   updatedAt: number;
   tabs: EditorTab[];
+  panes: EditorPaneState[];
+  activePaneId: "left" | "right";
+  paneSplitPercent: number;
   recentPaths?: string[];
   activeTabId: string | null;
   themeMode: ThemeMode;

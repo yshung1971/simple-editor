@@ -144,6 +144,7 @@ button:focus-visible,
 }
 
 .top-bar {
+  --menu-anchor-width: 43px;
   position: relative;
   z-index: 10;
   display: flex;
@@ -154,13 +155,69 @@ button:focus-visible,
   user-select: none;
 }
 
+.top-bar.has-editor-panes {
+  display: grid;
+  grid-template-columns:
+    var(--menu-anchor-width)
+    minmax(
+      0,
+      calc((100% - 7px) * var(--pane-split, 0.5) - var(--menu-anchor-width))
+    )
+    7px
+    minmax(0, 1fr);
+}
+
 .menu-anchor {
   position: relative;
   display: flex;
-  flex: 0 0 43px;
+  flex: 0 0 var(--menu-anchor-width);
   align-items: center;
   justify-content: center;
   border-right: 1px solid var(--border);
+}
+
+.topbar-pane-tab-group {
+  display: flex;
+  min-width: 0;
+  height: 35px;
+  flex: 0 1 auto;
+  align-items: center;
+}
+
+.topbar-pane-divider {
+  position: relative;
+  width: 7px;
+  height: 35px;
+  background: var(--surface);
+}
+
+.topbar-pane-divider::after {
+  position: absolute;
+  inset: 0 auto 0 3px;
+  width: 1px;
+  background: var(--border);
+  content: "";
+}
+
+.topbar-trailing {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+  align-items: center;
+}
+
+.top-bar:not(.has-editor-panes) .topbar-trailing {
+  flex: 1 1 auto;
+}
+
+.top-bar.has-editor-panes .window-drag-region {
+  min-width: 0;
+  flex: 1 1 90px;
+}
+
+.top-bar.has-editor-panes .tab-strip {
+  min-width: 0;
 }
 
 .topbar-button,
@@ -527,7 +584,7 @@ button:focus-visible,
 .tab-strip {
   display: flex;
   width: max-content;
-  max-width: 68vw;
+  max-width: none;
   flex: 0 1 auto;
   align-items: stretch;
   min-width: 0;
@@ -998,13 +1055,37 @@ button:focus-visible,
   background: var(--editor-bg);
 }
 
-.workspace.has-preview {
+.workspace.has-editor-panes {
+  grid-template-columns:
+    minmax(0, calc((100% - var(--divider-size, 7px)) * var(--pane-split, 0.5)))
+    var(--divider-size, 7px)
+    minmax(0, 1fr);
+}
+
+.editor-pane-shell {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--editor-bg);
+}
+
+.pane-body {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--editor-bg);
+}
+
+.pane-body.has-preview {
   grid-template-columns:
     minmax(0, var(--editor-share, 50%)) var(--divider-size, 7px)
     minmax(0, 1fr);
 }
 
-.workspace.is-preview-only {
+.pane-body.is-preview-only {
   grid-template-rows: minmax(0, 1fr);
   background: var(--surface-raised);
 }
@@ -3029,7 +3110,7 @@ button:focus-visible,
 }
 
 @media (max-width: 860px) {
-  .workspace.has-preview {
+  .pane-body.has-preview {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows:
       minmax(0, var(--editor-share, 50%)) var(--divider-size, 7px)
@@ -3068,6 +3149,27 @@ button:focus-visible,
   .window-drag-region {
     min-width: 82px;
   }
+
+  .top-bar.has-editor-panes .window-drag-region {
+    flex-basis: 48px;
+  }
+
+  .top-bar.has-editor-panes .tab-scroll-button,
+  .top-bar.has-editor-panes .tab-list-button {
+    width: 18px;
+    flex-basis: 18px;
+  }
+
+  .top-bar.has-editor-panes .tab-bar-actions {
+    padding: 0 2px;
+  }
+
+  .top-bar.has-editor-panes .new-tab-button,
+  .top-bar.has-editor-panes .preview-button {
+    width: 27px;
+    height: 28px;
+    flex-basis: 27px;
+  }
 }
 
 @media (max-width: 540px) {
@@ -3076,7 +3178,11 @@ button:focus-visible,
   }
 
   .menu-anchor {
-    flex-basis: 34px;
+    flex-basis: var(--menu-anchor-width);
+  }
+
+  .top-bar {
+    --menu-anchor-width: 34px;
   }
 
   .topbar-button {
@@ -3107,6 +3213,15 @@ button:focus-visible,
   .window-drag-region {
     min-width: 25px;
     flex: 0 0 25px;
+  }
+
+  .top-bar.has-editor-panes .window-drag-region {
+    flex: 1 1 25px;
+  }
+
+  .top-bar.has-editor-panes .tab-scroll-button,
+  .top-bar.has-editor-panes .tab-list-button {
+    display: none;
   }
 
   .tab-bar-actions {

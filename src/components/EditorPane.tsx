@@ -31,7 +31,12 @@ import {
   searchKeymap,
   searchPanelOpen,
 } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  Transaction,
+} from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
   EditorView,
@@ -128,6 +133,30 @@ function lineNumberExtensions(showLineNumbers: boolean) {
 }
 
 const SEARCH_OVERVIEW_WIDTH = 10;
+const remoteDocumentSync = Annotation.define<boolean>();
+
+function minimalTextChange(current: string, next: string) {
+  let from = 0;
+  const sharedLength = Math.min(current.length, next.length);
+  while (from < sharedLength && current[from] === next[from]) {
+    from += 1;
+  }
+  let currentEnd = current.length;
+  let nextEnd = next.length;
+  while (
+    currentEnd > from &&
+    nextEnd > from &&
+    current[currentEnd - 1] === next[nextEnd - 1]
+  ) {
+    currentEnd -= 1;
+    nextEnd -= 1;
+  }
+  return {
+    from,
+    to: currentEnd,
+    insert: next.slice(from, nextEnd),
+  };
+}
 
 let clipboardReadTextUsers = 0;
 let restoreClipboardReadText: (() => void) | null = null;
@@ -775,7 +804,11 @@ function EditorPaneComponent(
         }),
         EditorView.updateListener.of((update) => {
           syncVimMode(update.view);
-          if (update.docChanged) {
+          const syncedFromAnotherView = update.transactions.some(
+            (transaction) =>
+              transaction.annotation(remoteDocumentSync) === true,
+          );
+          if (update.docChanged && !syncedFromAnotherView) {
             pendingDocRef.current = update.state.sliceDoc();
             if (changeFrameRef.current === null) {
               changeFrameRef.current = requestAnimationFrame(() => {
@@ -884,12 +917,17 @@ function EditorPaneComponent(
       normalizeLineSeparators(view.state.sliceDoc()) !==
       normalizeLineSeparators(value)
     ) {
+      const change = minimalTextChange(view.state.sliceDoc(), value);
       view.dispatch({
         changes: {
-          from: 0,
-          to: view.state.doc.length,
-          insert: view.state.toText(value),
+          from: change.from,
+          to: change.to,
+          insert: view.state.toText(change.insert),
         },
+        annotations: [
+          remoteDocumentSync.of(true),
+          Transaction.addToHistory.of(false),
+        ],
       });
     }
   }, [value]);

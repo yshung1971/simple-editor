@@ -58,6 +58,26 @@ import {
   tabFromPayload,
 } from "./lib/editorTabs";
 import {
+  addDocumentToOtherPane,
+  appendDocumentToPane,
+  createEmptyPane,
+  createInitialPanes,
+  findPaneWithTab,
+  getPane,
+  getReferencedTabIds,
+  isTabInPane,
+  LEFT_PANE_ID,
+  movePaneTabByOffset,
+  moveTabToOtherPane,
+  otherPaneId,
+  prunePanesToTabIds,
+  removeTabsFromPane,
+  reorderPaneTab,
+  setPaneActiveTab,
+  updatePaneViewState,
+  type PaneId,
+} from "./lib/editorPanes";
+import {
   chooseSavePath,
   chooseTextFile,
   closeAppWindow,
@@ -102,6 +122,7 @@ import {
 import { createWorkspaceSnapshot } from "./lib/workspace";
 import type {
   BehaviorSettings,
+  EditorPaneState,
   EditorSettings,
   EditorTab,
   PreviewMode,
@@ -127,6 +148,7 @@ type AppSubmenu = "file" | "edit" | "tools";
 const MIN_SPLIT = 0.25;
 const MAX_SPLIT = 0.75;
 const DIVIDER_SIZE = 7;
+const EMPTY_TAB_IDS: string[] = [];
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -153,8 +175,12 @@ function initialTheme(): ThemeMode {
 
 function App() {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
+  const [panes, setPanes] = useState<EditorPaneState[]>(() => [
+    createEmptyPane(LEFT_PANE_ID),
+  ]);
+  const [activePaneId, setActivePaneIdState] = useState<PaneId>(LEFT_PANE_ID);
+  const [paneSplitPercent, setPaneSplitPercent] = useState(0.5);
   const [recentPaths, setRecentPaths] = useState<string[]>([]);
-  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [vimModeLabel, setVimModeLabel] = useState("NORMAL");
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>("en");
@@ -163,6 +189,7 @@ function App() {
   const [splitPercent, setSplitPercent] = useState(0.5);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [isResizing, setIsResizing] = useState(false);
+  const [isPaneResizing, setIsPaneResizing] = useState(false);
   const [editorSettings, setEditorSettings] = useState<EditorSettings>(
     DEFAULT_EDITOR_SETTINGS,
   );
@@ -177,6 +204,8 @@ function App() {
   );
   const [settingsFilePath, setSettingsFilePath] = useState<string | null>(null);
   const [pendingCloseTabIds, setPendingCloseTabIds] = useState<string[]>([]);
+  const [pendingClosePaneId, setPendingClosePaneId] =
+    useState<PaneId>(LEFT_PANE_ID);
   const [pendingExternalReload, setPendingExternalReload] = useState<{
     tabId: string;
     path: string;
@@ -186,9 +215,12 @@ function App() {
     kind: "reload" | "save";
   } | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const [renamingPaneId, setRenamingPaneId] = useState<PaneId>(LEFT_PANE_ID);
   const [renameDraft, setRenameDraft] = useState("");
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
+  const [draggedPaneId, setDraggedPaneId] = useState<PaneId | null>(null);
   const [tabDropTarget, setTabDropTarget] = useState<{
+    paneId: PaneId;
     tabId: string;
     edge: "before" | "after";
   } | null>(null);
@@ -198,17 +230,23 @@ function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tabScrollState, setTabScrollState] = useState({
-    hasOverflow: false,
-    canScrollLeft: false,
-    canScrollRight: false,
+  const [tabScrollStates, setTabScrollStates] = useState<
+    Record<
+      PaneId,
+      { hasOverflow: boolean; canScrollLeft: boolean; canScrollRight: boolean }
+    >
+  >({
+    left: { hasOverflow: false, canScrollLeft: false, canScrollRight: false },
+    right: { hasOverflow: false, canScrollLeft: false, canScrollRight: false },
   });
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     tabId: string;
+    paneId: PaneId;
   } | null>(null);
   const [tabListOpen, setTabListOpen] = useState(false);
+  const [tabListPaneId, setTabListPaneId] = useState<PaneId>(LEFT_PANE_ID);
   const [tabListQuery, setTabListQuery] = useState("");
   const [tabListPosition, setTabListPosition] = useState({ x: 8, y: 40 });
   const [windowMaximized, setWindowMaximized] = useState(false);
@@ -218,13 +256,34 @@ function App() {
   );
   const [ready, setReady] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const activeTabIdRef = useRef(activeTabId);
+  const activePaneIdRef = useRef<PaneId>(activePaneId);
+  const activeTabIdRef = useRef<string | null>(null);
   const tabsRef = useRef(tabs);
+  const panesRef = useRef(panes);
   const lastSettingsContentRef = useRef<string | null>(null);
   const workspaceRef = useRef<HTMLElement>(null);
-  const editorPaneRef = useRef<EditorPaneHandle>(null);
+  const paneBodyRef = useRef<HTMLDivElement>(null);
+  const editorPaneRefs = useRef<
+    Partial<Record<PaneId, EditorPaneHandle | null>>
+  >({});
+  const editorPaneRef = useMemo(
+    () => ({
+      get current() {
+        return editorPaneRefs.current[activePaneIdRef.current] ?? null;
+      },
+    }),
+    [],
+  );
   const previewRef = useRef<MarkdownPreviewHandle>(null);
-  const tabStripRef = useRef<HTMLElement>(null);
+  const tabStripRefs = useRef<Partial<Record<PaneId, HTMLElement | null>>>({});
+  const tabStripRef = useMemo(
+    () => ({
+      get current() {
+        return tabStripRefs.current[activePaneIdRef.current] ?? null;
+      },
+    }),
+    [],
+  );
   const preserveTabFocusOnEditorMountRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -246,11 +305,13 @@ function App() {
   const tabPointerDragRef = useRef<{
     pointerId: number;
     sourceId: string;
+    paneId: PaneId;
     startX: number;
     startY: number;
     dragging: boolean;
   } | null>(null);
   const tabDropTargetRef = useRef<{
+    paneId: PaneId;
     tabId: string;
     edge: "before" | "after";
   } | null>(null);
@@ -262,13 +323,46 @@ function App() {
   } | null>(null);
   const suppressTabClickRef = useRef(false);
 
-  activeTabIdRef.current = activeTabId;
+  activePaneIdRef.current = activePaneId;
+  panesRef.current = panes;
   tabsRef.current = tabs;
   pendingExternalReloadRef.current = pendingExternalReload;
 
+  const activePane = useMemo(
+    () => getPane(panes, activePaneId) ?? panes[0] ?? null,
+    [panes, activePaneId],
+  );
+  const activeTabId = activePane?.activeTabId ?? null;
+  activeTabIdRef.current = activeTabId;
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) ?? null,
     [tabs, activeTabId],
+  );
+  const activePaneTabIds = activePane?.tabIds ?? EMPTY_TAB_IDS;
+  const activePaneTabs = useMemo(() => {
+    const byId = new Map(tabs.map((tab) => [tab.id, tab]));
+    return activePaneTabIds
+      .map((tabId) => byId.get(tabId))
+      .filter((tab): tab is EditorTab => Boolean(tab));
+  }, [activePaneTabIds, tabs]);
+  const setActivePaneId = useCallback(
+    (
+      paneId: PaneId,
+      availablePanes: readonly EditorPaneState[] = panesRef.current,
+    ) => {
+      if (!availablePanes.some((pane) => pane.id === paneId)) {
+        return;
+      }
+      activePaneIdRef.current = paneId;
+      setActivePaneIdState(paneId);
+    },
+    [],
+  );
+  const setActiveTabId = useCallback(
+    (tabId: string | null, paneId: PaneId = activePaneIdRef.current) => {
+      setPanes((current) => setPaneActiveTab(current, paneId, tabId));
+    },
+    [],
   );
   const toggleLineNumbers = useCallback(() => {
     setEditorSettings((current) => ({
@@ -286,16 +380,21 @@ function App() {
     setThemeMode((current) => (current === "dark" ? "light" : "dark"));
   }, []);
   const filteredTabList = useMemo(() => {
+    const listPane = getPane(panes, tabListPaneId);
+    const byId = new Map(tabs.map((tab) => [tab.id, tab]));
+    const paneTabs = (listPane?.tabIds ?? [])
+      .map((tabId) => byId.get(tabId))
+      .filter((tab): tab is EditorTab => Boolean(tab));
     const query = tabListQuery.trim().toLocaleLowerCase();
     if (!query) {
-      return tabs;
+      return paneTabs;
     }
-    return tabs.filter((tab) =>
+    return paneTabs.filter((tab) =>
       `${tab.name}\n${displayPath(tab.path)}`
         .toLocaleLowerCase()
         .includes(query),
     );
-  }, [tabs, tabListQuery]);
+  }, [panes, tabListPaneId, tabs, tabListQuery]);
   const pendingCloseTab = useMemo(
     () =>
       pendingCloseTabIds.length === 1
@@ -350,6 +449,21 @@ function App() {
     }, 4500);
   }, []);
 
+  const getLiveDocuments = useCallback(() => {
+    return tabsRef.current.map((tab) => {
+      for (const pane of panesRef.current) {
+        if (pane.activeTabId !== tab.id) {
+          continue;
+        }
+        const content = editorPaneRefs.current[pane.id]?.getValue();
+        if (content !== undefined) {
+          return content === tab.content ? tab : { ...tab, content };
+        }
+      }
+      return tab;
+    });
+  }, []);
+
   const syncSnapOverlayBounds = useCallback(() => {
     const button = maximizeButtonRef.current;
     if (!button) {
@@ -398,6 +512,7 @@ function App() {
     (clientX: number, clientY: number, trigger: HTMLElement | null = null) => {
       const menuWidth = 360;
       tabListReturnFocusRef.current = trigger;
+      setTabListPaneId(activePaneIdRef.current);
       setMenuOpen(false);
       setContextMenu(null);
       setTabListQuery("");
@@ -410,35 +525,45 @@ function App() {
     [],
   );
 
-  const updateTabScrollState = useCallback(() => {
-    const strip = tabStripRef.current;
+  const updateTabScrollState = useCallback((paneId: PaneId) => {
+    const strip = tabStripRefs.current[paneId];
     if (!strip) {
       return;
     }
 
     const maxScrollLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
     const hasOverflow = maxScrollLeft > 1;
-    setTabScrollState({
+    const next = {
       hasOverflow,
       canScrollLeft: hasOverflow && strip.scrollLeft > 1,
       canScrollRight: hasOverflow && strip.scrollLeft < maxScrollLeft - 1,
-    });
+    };
+    setTabScrollStates((current) =>
+      current[paneId].hasOverflow === next.hasOverflow &&
+      current[paneId].canScrollLeft === next.canScrollLeft &&
+      current[paneId].canScrollRight === next.canScrollRight
+        ? current
+        : { ...current, [paneId]: next },
+    );
   }, []);
 
-  const scrollTabStrip = useCallback((direction: -1 | 1) => {
-    const strip = tabStripRef.current;
-    if (!strip) {
-      return;
-    }
-    strip.scrollBy({
-      left: direction * Math.max(96, strip.clientWidth * 0.72),
-      behavior: "smooth",
-    });
-  }, []);
+  const scrollTabStrip = useCallback(
+    (direction: -1 | 1, paneId: PaneId = activePaneIdRef.current) => {
+      const strip = tabStripRefs.current[paneId];
+      if (!strip) {
+        return;
+      }
+      strip.scrollBy({
+        left: direction * Math.max(96, strip.clientWidth * 0.72),
+        behavior: "smooth",
+      });
+    },
+    [],
+  );
 
   const revealTab = useCallback(
-    (tabId: string | null) => {
-      const strip = tabStripRef.current;
+    (tabId: string | null, paneId: PaneId = activePaneIdRef.current) => {
+      const strip = tabStripRefs.current[paneId];
       if (!strip) {
         return;
       }
@@ -451,49 +576,64 @@ function App() {
           inline: "nearest",
         });
       }
-      updateTabScrollState();
+      updateTabScrollState(paneId);
     },
     [updateTabScrollState],
   );
 
   const revealActiveTab = useCallback(() => {
-    revealTab(activeTabId);
-  }, [activeTabId, revealTab]);
+    revealTab(activeTabId, activePaneId);
+  }, [activePaneId, activeTabId, revealTab]);
 
   const selectTabFromList = useCallback(
     (tabId: string) => {
+      const pane = getPane(panesRef.current, tabListPaneId);
       const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
-      if (!tab) {
+      if (!pane?.tabIds.includes(tabId) || !tab) {
         return;
       }
+      setActivePaneId(tabListPaneId);
       closeTabList();
-      setActiveTabId(tab.id);
+      setActiveTabId(tab.id, tabListPaneId);
       window.requestAnimationFrame(() => {
-        const strip = tabStripRef.current;
+        const strip = tabStripRefs.current[tabListPaneId];
         const target = strip
           ? Array.from(
               strip.querySelectorAll<HTMLElement>("[data-tab-id]"),
             ).find((element) => element.dataset.tabId === tab.id)
           : null;
         target?.scrollIntoView({ block: "nearest", inline: "nearest" });
-        updateTabScrollState();
+        updateTabScrollState(tabListPaneId);
         const active = document.activeElement;
         if (!active || active === document.body) {
           focusPrimaryRef.current();
         }
       });
     },
-    [closeTabList, updateTabScrollState],
+    [
+      closeTabList,
+      setActivePaneId,
+      setActiveTabId,
+      tabListPaneId,
+      updateTabScrollState,
+    ],
   );
 
-  const focusPath = useCallback((path: string) => {
-    const existing = tabsRef.current.find((tab) => samePath(tab.path, path));
-    if (existing) {
-      setActiveTabId(existing.id);
-      return true;
-    }
-    return false;
-  }, []);
+  const focusPath = useCallback(
+    (path: string) => {
+      const existing = tabsRef.current.find((tab) => samePath(tab.path, path));
+      if (existing) {
+        const pane = findPaneWithTab(panesRef.current, existing.id);
+        if (pane) {
+          setActivePaneId(pane.id);
+          setActiveTabId(existing.id, pane.id);
+        }
+        return true;
+      }
+      return false;
+    },
+    [setActivePaneId, setActiveTabId],
+  );
 
   const rememberRecentPath = useCallback((path: string) => {
     setRecentPaths((current) => addRecentPath(current, path));
@@ -509,8 +649,12 @@ function App() {
         try {
           const payload = await readFile(path);
           const tab = tabFromPayload(payload);
+          const targetPaneId = activePaneIdRef.current;
           setTabs((current) => [...current, tab]);
-          setActiveTabId(tab.id);
+          setPanes((current) =>
+            appendDocumentToPane(current, targetPaneId, tab.id),
+          );
+          setActivePaneId(targetPaneId);
           rememberRecentPath(payload.path);
         } catch (error) {
           setRecentPaths((current) =>
@@ -520,7 +664,7 @@ function App() {
         }
       }
     },
-    [focusPath, rememberRecentPath, showError],
+    [focusPath, rememberRecentPath, setActivePaneId, showError],
   );
 
   useEffect(() => {
@@ -588,20 +732,29 @@ function App() {
           });
         }
         if (restoredTabs.length > 0) {
-          const nextActive =
-            restoredTabs.find((tab) => tab.id === restored.activeTabId) ??
-            restoredTabs[0];
+          const validIds = new Set(restoredTabs.map((tab) => tab.id));
+          const normalized = prunePanesToTabIds(
+            restored.panes,
+            validIds,
+            restored.activePaneId,
+          );
           setTabs(restoredTabs);
-          setActiveTabId(nextActive.id);
+          setPanes(normalized.panes);
+          setPaneSplitPercent(normalizeSplit(restored.paneSplitPercent));
+          setActivePaneId(normalized.activePaneId, normalized.panes);
         } else {
           const tab = createUntitledTab();
           setTabs([tab]);
-          setActiveTabId(tab.id);
+          setPanes(createInitialPanes([tab.id], tab.id));
+          setActivePaneId(LEFT_PANE_ID);
+          setPaneSplitPercent(0.5);
         }
       } else {
         const tab = createUntitledTab();
         setTabs([tab]);
-        setActiveTabId(tab.id);
+        setPanes(createInitialPanes([tab.id], tab.id));
+        setActivePaneId(LEFT_PANE_ID);
+        setPaneSplitPercent(0.5);
       }
 
       setRecentPaths(
@@ -663,7 +816,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [openPaths, showError]);
+  }, [openPaths, setActivePaneId, showError]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
@@ -742,26 +895,32 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const strip = tabStripRef.current;
-    if (!strip) {
+    const strips = panes
+      .map((pane) => tabStripRefs.current[pane.id])
+      .filter((strip): strip is HTMLElement => Boolean(strip));
+    if (strips.length === 0) {
       return;
     }
 
     const syncScrollState = () => {
-      updateTabScrollState();
+      for (const pane of panes) {
+        updateTabScrollState(pane.id);
+      }
       revealActiveTab();
     };
 
     syncScrollState();
     const observer = new ResizeObserver(syncScrollState);
-    observer.observe(strip);
+    for (const strip of strips) {
+      observer.observe(strip);
+    }
     window.addEventListener("resize", syncScrollState);
 
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", syncScrollState);
     };
-  }, [revealActiveTab, updateTabScrollState]);
+  }, [activePaneId, panes, revealActiveTab, updateTabScrollState]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -960,16 +1119,11 @@ function App() {
       const settings = size
         ? { ...currentSettingsRef.current, window: size }
         : currentSettingsRef.current;
-      const activeId = activeTabIdRef.current;
-      const editorContent = editorPaneRef.current?.getValue();
-      const tabs = tabsRef.current.map((tab) =>
-        tab.id === activeId && editorContent !== undefined
-          ? { ...tab, content: editorContent }
-          : tab,
-      );
       const snapshot = createWorkspaceSnapshot({
-        tabs,
-        activeTabId: activeId,
+        tabs: getLiveDocuments(),
+        panes: panesRef.current,
+        activePaneId: activePaneIdRef.current,
+        paneSplitPercent,
         recentPaths,
         themeMode: settings.themeMode,
         previewMode: settings.previewMode,
@@ -1000,7 +1154,14 @@ function App() {
       cancelled = true;
       dispose?.();
     };
-  }, [persistCurrentSettings, ready, recentPaths, showError]);
+  }, [
+    getLiveDocuments,
+    paneSplitPercent,
+    persistCurrentSettings,
+    ready,
+    recentPaths,
+    showError,
+  ]);
 
   useEffect(() => {
     if (!contextMenu) {
@@ -1024,13 +1185,12 @@ function App() {
         event.preventDefault();
         event.stopPropagation();
         const tabId = contextMenu.tabId;
+        const paneStrip = tabStripRefs.current[contextMenu.paneId];
         setContextMenu(null);
         window.requestAnimationFrame(() => {
-          const tab = tabStripRef.current
+          const tab = paneStrip
             ? Array.from(
-                tabStripRef.current.querySelectorAll<HTMLElement>(
-                  "[data-tab-id]",
-                ),
+                paneStrip.querySelectorAll<HTMLElement>("[data-tab-id]"),
               ).find((element) => element.dataset.tabId === tabId)
             : null;
           if (tab?.isConnected) {
@@ -1071,7 +1231,9 @@ function App() {
 
     const snapshot = createWorkspaceSnapshot({
       tabs,
-      activeTabId,
+      panes,
+      activePaneId,
+      paneSplitPercent,
       recentPaths,
       themeMode,
       previewMode,
@@ -1089,6 +1251,9 @@ function App() {
     };
   }, [
     activeTabId,
+    activePaneId,
+    paneSplitPercent,
+    panes,
     previewMode,
     ready,
     recentPaths,
@@ -1177,37 +1342,26 @@ function App() {
     previewRef.current?.scrollToSourceLine(sourceLine);
   }, []);
 
-  const syncEditorToPreviewClick = useCallback((sourceLine: number) => {
-    editorPaneRef.current?.scrollToLine(sourceLine);
-  }, []);
+  const syncEditorToPreviewClick = useCallback(
+    (sourceLine: number) => {
+      editorPaneRef.current?.scrollToLine(sourceLine);
+    },
+    [editorPaneRef],
+  );
 
   const moveTab = useCallback(
-    (sourceId: string, targetId: string, edge: "before" | "after") => {
+    (
+      paneId: PaneId,
+      sourceId: string,
+      targetId: string,
+      edge: "before" | "after",
+    ) => {
       if (sourceId === targetId) {
         return;
       }
-
-      setTabs((current) => {
-        const source = current.find((tab) => tab.id === sourceId);
-        if (!source || !current.some((tab) => tab.id === targetId)) {
-          return current;
-        }
-
-        const next = current.filter((tab) => tab.id !== sourceId);
-        const targetIndex = next.findIndex((tab) => tab.id === targetId);
-        if (targetIndex === -1) {
-          return current;
-        }
-        next.splice(
-          edge === "before" ? targetIndex : targetIndex + 1,
-          0,
-          source,
-        );
-
-        return next.every((tab, index) => tab.id === current[index]?.id)
-          ? current
-          : next;
-      });
+      setPanes((current) =>
+        reorderPaneTab(current, paneId, sourceId, targetId, edge),
+      );
     },
     [],
   );
@@ -1215,6 +1369,7 @@ function App() {
   const updateTabDropTarget = useCallback(
     (
       target: {
+        paneId: PaneId;
         tabId: string;
         edge: "before" | "after";
       } | null,
@@ -1229,6 +1384,7 @@ function App() {
     tabPointerDragRef.current = null;
     updateTabDropTarget(null);
     setDraggedTabId(null);
+    setDraggedPaneId(null);
   }, [updateTabDropTarget]);
 
   useEffect(() => {
@@ -1252,7 +1408,13 @@ function App() {
         .elementFromPoint(clientX, clientY)
         ?.closest<HTMLElement>(".tab[data-tab-id]");
       const targetId = target?.dataset.tabId;
-      if (!target || !targetId || targetId === drag.sourceId) {
+      const targetPaneId = target?.dataset.paneId as PaneId | undefined;
+      if (
+        !target ||
+        !targetId ||
+        targetPaneId !== drag.paneId ||
+        targetId === drag.sourceId
+      ) {
         updateTabDropTarget(null);
         return;
       }
@@ -1261,8 +1423,12 @@ function App() {
       const edge =
         clientX < bounds.left + bounds.width / 2 ? "before" : "after";
       const current = tabDropTargetRef.current;
-      if (current?.tabId !== targetId || current.edge !== edge) {
-        updateTabDropTarget({ tabId: targetId, edge });
+      if (
+        current?.paneId !== drag.paneId ||
+        current.tabId !== targetId ||
+        current.edge !== edge
+      ) {
+        updateTabDropTarget({ paneId: drag.paneId, tabId: targetId, edge });
       }
     };
 
@@ -1270,7 +1436,7 @@ function App() {
     const scrollStep = () => {
       autoScrollFrame = null;
       const drag = tabPointerDragRef.current;
-      const strip = tabStripRef.current;
+      const strip = drag ? tabStripRefs.current[drag.paneId] : null;
       if (!drag?.dragging || !strip) {
         return;
       }
@@ -1344,6 +1510,7 @@ function App() {
       if (!drag.dragging) {
         drag.dragging = true;
         setDraggedTabId(drag.sourceId);
+        setDraggedPaneId(drag.paneId);
       }
 
       event.preventDefault();
@@ -1351,7 +1518,7 @@ function App() {
       pointerY = event.clientY;
       updateDropTargetAt(pointerX, pointerY);
 
-      const strip = tabStripRef.current;
+      const strip = tabStripRefs.current[drag.paneId];
       if (!strip) {
         stopAutoScroll();
         return;
@@ -1384,8 +1551,8 @@ function App() {
           suppressTabClickRef.current = false;
         }, 0);
         const target = tabDropTargetRef.current;
-        if (!cancelled && target) {
-          moveTab(drag.sourceId, target.tabId, target.edge);
+        if (!cancelled && target?.paneId === drag.paneId) {
+          moveTab(drag.paneId, drag.sourceId, target.tabId, target.edge);
         }
       }
       stopAutoScroll();
@@ -1419,11 +1586,19 @@ function App() {
     };
   }, [clearTabDrag, moveTab, updateTabDropTarget]);
 
+  const addTabToActivePane = useCallback(
+    (tab: EditorTab, paneId: PaneId = activePaneIdRef.current) => {
+      setTabs((current) => [...current, tab]);
+      setPanes((current) => appendDocumentToPane(current, paneId, tab.id));
+      setActivePaneId(paneId);
+    },
+    [setActivePaneId],
+  );
+
   const createNewTab = useCallback(() => {
     const tab = createUntitledTab();
-    setTabs((current) => [...current, tab]);
-    setActiveTabId(tab.id);
-  }, []);
+    addTabToActivePane(tab);
+  }, [addTabToActivePane]);
 
   const openFilePicker = useCallback(async () => {
     try {
@@ -1436,13 +1611,12 @@ function App() {
         return;
       }
       const tab = tabFromPayload(payload);
-      setTabs((current) => [...current, tab]);
-      setActiveTabId(tab.id);
+      addTabToActivePane(tab);
       rememberRecentPath(payload.path);
     } catch (error) {
       showError(`Could not open file: ${String(error)}`);
     }
-  }, [focusPath, rememberRecentPath, showError]);
+  }, [addTabToActivePane, focusPath, rememberRecentPath, showError]);
 
   const applyUserSettings = useCallback(
     (settings: UserSettings) => {
@@ -1472,16 +1646,25 @@ function App() {
         samePath(tab.path, payload.path),
       );
       if (existing) {
-        setActiveTabId(existing.id);
+        const pane = findPaneWithTab(panesRef.current, existing.id);
+        if (pane) {
+          setActivePaneId(pane.id);
+          setActiveTabId(existing.id, pane.id);
+        }
         return;
       }
       const tab = tabFromPayload(payload);
-      setTabs((current) => [...current, tab]);
-      setActiveTabId(tab.id);
+      addTabToActivePane(tab);
     } catch (error) {
       showError(`Could not open settings file: ${String(error)}`);
     }
-  }, [currentSettings, showError]);
+  }, [
+    addTabToActivePane,
+    currentSettings,
+    setActivePaneId,
+    setActiveTabId,
+    showError,
+  ]);
 
   const openAdvancedSettings = useCallback(() => {
     setSettingsOpen(false);
@@ -1551,19 +1734,15 @@ function App() {
       if (!sourceTab) {
         return false;
       }
-      const editorContent =
-        tabId === activeTabIdRef.current
-          ? (editorPaneRef.current?.getValue() ?? sourceTab.content)
-          : sourceTab.content;
-      const tab =
-        editorContent === sourceTab.content
-          ? sourceTab
-          : { ...sourceTab, content: editorContent };
-      if (editorContent !== sourceTab.content) {
+      const liveTab =
+        getLiveDocuments().find((candidate) => candidate.id === tabId) ??
+        sourceTab;
+      const tab = liveTab;
+      if (liveTab.content !== sourceTab.content) {
         setTabs((current) =>
           current.map((candidate) =>
             candidate.id === tabId
-              ? { ...candidate, content: editorContent }
+              ? { ...candidate, content: liveTab.content }
               : candidate,
           ),
         );
@@ -1651,7 +1830,13 @@ function App() {
         return false;
       }
     },
-    [applyUserSettings, rememberRecentPath, settingsFilePath, showError],
+    [
+      applyUserSettings,
+      getLiveDocuments,
+      rememberRecentPath,
+      settingsFilePath,
+      showError,
+    ],
   );
 
   const applyDiskPayloadToTab = useCallback(
@@ -1691,9 +1876,29 @@ function App() {
             content: payload.content,
             savedContent: payload.content,
             encoding: payload.encoding,
-            cursor: Math.min(candidate.cursor, payload.content.length),
-            line: 1,
-            column: 1,
+          };
+        }),
+      );
+      setPanes((current) =>
+        current.map((pane) => {
+          if (!pane.tabIds.includes(tabId)) {
+            return pane;
+          }
+          const currentState = pane.viewStates[tabId];
+          if (!currentState) {
+            return pane;
+          }
+          return {
+            ...pane,
+            viewStates: {
+              ...pane.viewStates,
+              [tabId]: {
+                ...currentState,
+                cursor: Math.min(currentState.cursor, payload.content.length),
+                line: 1,
+                column: 1,
+              },
+            },
           };
         }),
       );
@@ -1829,9 +2034,13 @@ function App() {
 
     const syncActiveTab = () => {
       scheduledSync = null;
-      const activeId = activeTabIdRef.current;
-      if (activeId) {
-        void syncTabWithDisk(activeId);
+      const visibleTabIds = new Set(
+        panesRef.current
+          .map((pane) => pane.activeTabId)
+          .filter((tabId): tabId is string => Boolean(tabId)),
+      );
+      for (const tabId of visibleTabIds) {
+        void syncTabWithDisk(tabId);
       }
     };
 
@@ -1872,60 +2081,74 @@ function App() {
     };
   }, [ready, syncTabWithDisk]);
 
-  const removeTabs = useCallback((tabIds: string[]) => {
-    const ids = new Set(tabIds);
-    if (ids.size === 0) {
-      return;
-    }
-    for (const id of ids) {
-      dismissedExternalContentRef.current.delete(id);
-    }
-    if (
-      pendingExternalReloadRef.current &&
-      ids.has(pendingExternalReloadRef.current.tabId)
-    ) {
-      setPendingExternalReload(null);
-    }
-    const current = tabsRef.current;
-    const firstRemovedIndex = current.findIndex((tab) => ids.has(tab.id));
-    if (firstRemovedIndex === -1) {
-      return;
-    }
-
-    const next = current.filter((candidate) => !ids.has(candidate.id));
-    setTabs(next);
-    if (activeTabIdRef.current && ids.has(activeTabIdRef.current)) {
-      const fallback =
-        next[Math.min(firstRemovedIndex, next.length - 1)] ?? null;
-      setActiveTabId(fallback?.id ?? null);
-    }
-  }, []);
+  const removeTabs = useCallback(
+    (paneId: PaneId, tabIds: string[]) => {
+      const ids = new Set(tabIds);
+      if (ids.size === 0) {
+        return;
+      }
+      const result = removeTabsFromPane(
+        panesRef.current,
+        paneId,
+        [...ids],
+        activePaneIdRef.current,
+      );
+      const referenced = getReferencedTabIds(result.panes);
+      setPanes(result.panes);
+      setActivePaneId(result.activePaneId, result.panes);
+      setTabs((current) =>
+        current.filter(
+          (candidate) => !ids.has(candidate.id) || referenced.has(candidate.id),
+        ),
+      );
+      for (const id of ids) {
+        if (referenced.has(id)) {
+          continue;
+        }
+        dismissedExternalContentRef.current.delete(id);
+        if (pendingExternalReloadRef.current?.tabId === id) {
+          setPendingExternalReload(null);
+        }
+      }
+    },
+    [setActivePaneId],
+  );
 
   const requestCloseTabs = useCallback(
-    (tabIds: string[]) => {
-      const uniqueIds = [...new Set(tabIds)];
-      const closingTabs = tabsRef.current.filter((tab) =>
-        uniqueIds.includes(tab.id),
+    (paneId: PaneId, tabIds: string[]) => {
+      const pane = getPane(panesRef.current, paneId);
+      const uniqueIds = [
+        ...new Set(tabIds.filter((tabId) => pane?.tabIds.includes(tabId))),
+      ];
+      if (uniqueIds.length === 0) {
+        return;
+      }
+      const remaining = removeTabsFromPane(
+        panesRef.current,
+        paneId,
+        uniqueIds,
+        activePaneIdRef.current,
       );
-      if (closingTabs.length === 0) {
+      const remainingReferences = getReferencedTabIds(remaining.panes);
+      const dirtyLastViews = tabsRef.current.filter(
+        (tab) =>
+          uniqueIds.includes(tab.id) &&
+          !remainingReferences.has(tab.id) &&
+          isDirty(tab),
+      );
+      if (behaviorSettings.confirmOnClose && dirtyLastViews.length > 0) {
+        setPendingClosePaneId(paneId);
+        setPendingCloseTabIds(uniqueIds);
         return;
       }
-      const ids = closingTabs.map((tab) => tab.id);
-      if (
-        !behaviorSettings.confirmOnClose ||
-        closingTabs.every((tab) => !isDirty(tab))
-      ) {
-        removeTabs(ids);
-        return;
-      }
-      setPendingCloseTabIds(ids);
+      removeTabs(paneId, uniqueIds);
     },
     [behaviorSettings.confirmOnClose, removeTabs],
   );
 
   const closeTab = useCallback(
-    (tabId: string) => {
-      requestCloseTabs([tabId]);
+    (paneId: PaneId, tabId: string) => {
+      requestCloseTabs(paneId, [tabId]);
     },
     [requestCloseTabs],
   );
@@ -1957,14 +2180,15 @@ function App() {
 
   const quitActiveTab = useCallback(
     (force: boolean) => {
+      const paneId = activePaneIdRef.current;
       const tabId = activeTabIdRef.current;
       if (!tabId) {
         return;
       }
       if (force) {
-        removeTabs([tabId]);
+        removeTabs(paneId, [tabId]);
       } else {
-        closeTab(tabId);
+        closeTab(paneId, tabId);
       }
     },
     [closeTab, removeTabs],
@@ -1976,11 +2200,12 @@ function App() {
       if (!tabId) {
         return false;
       }
+      const paneId = activePaneIdRef.current;
       const saved = await saveTab(tabId, false, {
         overwriteExternal: force,
       });
       if (saved && tabsRef.current.some((tab) => tab.id === tabId)) {
-        removeTabs([tabId]);
+        removeTabs(paneId, [tabId]);
       }
       return saved;
     },
@@ -1989,62 +2214,68 @@ function App() {
 
   const quitAllTabs = useCallback(
     (force: boolean) => {
-      const tabIds = tabsRef.current.map((tab) => tab.id);
+      const paneId = activePaneIdRef.current;
+      const tabIds = getPane(panesRef.current, paneId)?.tabIds ?? [];
       if (tabIds.length === 0) {
         return;
       }
       if (force) {
-        removeTabs(tabIds);
+        removeTabs(paneId, tabIds);
       } else {
-        requestCloseTabs(tabIds);
+        requestCloseTabs(paneId, tabIds);
       }
     },
     [removeTabs, requestCloseTabs],
   );
 
-  const stepActiveTab = useCallback((direction: 1 | -1) => {
-    const currentTabs = tabsRef.current;
-    if (currentTabs.length === 0) {
-      return;
-    }
-    const fromTabStrip = Boolean(
-      tabStripRef.current?.contains(document.activeElement),
-    );
-    const currentIndex = currentTabs.findIndex(
-      (tab) => tab.id === activeTabIdRef.current,
-    );
-    const nextIndex =
-      currentIndex < 0
-        ? 0
-        : (currentIndex + direction + currentTabs.length) % currentTabs.length;
-    const nextId = currentTabs[nextIndex].id;
-    preserveTabFocusOnEditorMountRef.current =
-      fromTabStrip && nextId !== activeTabIdRef.current;
-    setActiveTabId(nextId);
-    if (fromTabStrip) {
-      window.requestAnimationFrame(() => {
-        const tab = tabStripRef.current
-          ? Array.from(
-              tabStripRef.current.querySelectorAll<HTMLElement>(
-                "[data-tab-id]",
-              ),
-            ).find((element) => element.dataset.tabId === nextId)
-          : null;
-        tab?.focus();
-      });
-    }
-  }, []);
+  const stepActiveTab = useCallback(
+    (direction: 1 | -1) => {
+      const paneId = activePaneIdRef.current;
+      const currentTabIds = getPane(panesRef.current, paneId)?.tabIds ?? [];
+      if (currentTabIds.length === 0) {
+        return;
+      }
+      const fromTabStrip = Boolean(
+        tabStripRef.current?.contains(document.activeElement),
+      );
+      const currentIndex = currentTabIds.findIndex(
+        (tabId) => tabId === activeTabIdRef.current,
+      );
+      const nextIndex =
+        currentIndex < 0
+          ? 0
+          : (currentIndex + direction + currentTabIds.length) %
+            currentTabIds.length;
+      const nextId = currentTabIds[nextIndex];
+      preserveTabFocusOnEditorMountRef.current =
+        fromTabStrip && nextId !== activeTabIdRef.current;
+      setActiveTabId(nextId, paneId);
+      if (fromTabStrip) {
+        window.requestAnimationFrame(() => {
+          const tab = tabStripRef.current
+            ? Array.from(
+                tabStripRef.current.querySelectorAll<HTMLElement>(
+                  "[data-tab-id]",
+                ),
+              ).find((element) => element.dataset.tabId === nextId)
+            : null;
+          tab?.focus();
+        });
+      }
+    },
+    [setActiveTabId, tabStripRef],
+  );
 
   const selectTabByIndex = useCallback(
     (index: number, keepTabStripFocus = false) => {
-      const currentTabs = tabsRef.current;
-      const tab = currentTabs[index];
-      if (!tab) {
+      const paneId = activePaneIdRef.current;
+      const tabId = getPane(panesRef.current, paneId)?.tabIds[index];
+      if (!tabId) {
         return;
       }
       preserveTabFocusOnEditorMountRef.current =
-        keepTabStripFocus && tab.id !== activeTabIdRef.current;
-      setActiveTabId(tab.id);
+        keepTabStripFocus && tabId !== activeTabIdRef.current;
+      setActiveTabId(tabId, paneId);
       if (keepTabStripFocus) {
         window.requestAnimationFrame(() => {
           const target = tabStripRef.current
@@ -2052,39 +2283,25 @@ function App() {
                 tabStripRef.current.querySelectorAll<HTMLElement>(
                   "[data-tab-id]",
                 ),
-              ).find((element) => element.dataset.tabId === tab.id)
+              ).find((element) => element.dataset.tabId === tabId)
             : null;
           target?.focus();
         });
       }
     },
-    [],
+    [setActiveTabId, tabStripRef],
   );
 
   const moveTabByDirection = useCallback(
-    (tabId: string, direction: -1 | 1) => {
-      const current = tabsRef.current;
-      const index = current.findIndex((tab) => tab.id === tabId);
-      const targetIndex = index + direction;
-      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
-        return;
-      }
-      setTabs((current) => {
-        const liveIndex = current.findIndex((tab) => tab.id === tabId);
-        const liveTargetIndex = liveIndex + direction;
-        if (
-          liveIndex < 0 ||
-          liveTargetIndex < 0 ||
-          liveTargetIndex >= current.length
-        ) {
-          return current;
-        }
-        const next = [...current];
-        const [tab] = next.splice(liveIndex, 1);
-        next.splice(liveTargetIndex, 0, tab);
-        return next;
-      });
-      window.requestAnimationFrame(() => revealTab(tabId));
+    (
+      tabId: string,
+      direction: -1 | 1,
+      paneId: PaneId = activePaneIdRef.current,
+    ) => {
+      setPanes((current) =>
+        movePaneTabByOffset(current, paneId, tabId, direction),
+      );
+      window.requestAnimationFrame(() => revealTab(tabId, paneId));
     },
     [revealTab],
   );
@@ -2135,31 +2352,35 @@ function App() {
       return;
     }
     const tabIds = pendingCloseTabIds;
+    const paneId = pendingClosePaneId;
     setPendingCloseTabIds([]);
-    removeTabs(tabIds);
-  }, [pendingCloseTabIds, removeTabs]);
+    removeTabs(paneId, tabIds);
+  }, [pendingClosePaneId, pendingCloseTabIds, removeTabs]);
 
-  const beginTabRename = useCallback((tabId: string) => {
+  const beginTabRename = useCallback((tabId: string, paneId: PaneId) => {
     const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
     if (!tab) {
       return;
     }
     setContextMenu(null);
     setRenamingTabId(tabId);
+    setRenamingPaneId(paneId);
     setRenameDraft(tab.name);
   }, []);
 
   const cancelTabRename = useCallback(() => {
     setRenamingTabId(null);
+    setRenamingPaneId(LEFT_PANE_ID);
     setRenameDraft("");
   }, []);
 
-  const restoreTabFocus = useCallback((tabId: string) => {
+  const restoreTabFocus = useCallback((tabId: string, paneId: PaneId) => {
     window.requestAnimationFrame(() => {
-      const target = tabStripRef.current
-        ? Array.from(
-            tabStripRef.current.querySelectorAll<HTMLElement>("[data-tab-id]"),
-          ).find((element) => element.dataset.tabId === tabId)
+      const strip = tabStripRefs.current[paneId];
+      const target = strip
+        ? Array.from(strip.querySelectorAll<HTMLElement>("[data-tab-id]")).find(
+            (element) => element.dataset.tabId === tabId,
+          )
         : null;
       target?.focus();
       target?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -2173,7 +2394,7 @@ function App() {
       if (!tab || !nextName || nextName === tab.name) {
         cancelTabRename();
         if (restoreFocus) {
-          restoreTabFocus(tabId);
+          restoreTabFocus(tabId, renamingPaneId);
         }
         return;
       }
@@ -2204,7 +2425,7 @@ function App() {
         }
         cancelTabRename();
         if (restoreFocus) {
-          restoreTabFocus(tabId);
+          restoreTabFocus(tabId, renamingPaneId);
         }
       } catch (error) {
         showError(`Could not rename ${tab.name}: ${String(error)}`);
@@ -2213,6 +2434,7 @@ function App() {
     [
       cancelTabRename,
       renameDraft,
+      renamingPaneId,
       restoreTabFocus,
       settingsFilePath,
       showError,
@@ -2228,12 +2450,12 @@ function App() {
 
   const updateSplitFromPointer = useCallback(
     (clientX: number, clientY: number) => {
-      const workspace = workspaceRef.current;
-      if (!workspace) {
+      const body = paneBodyRef.current ?? workspaceRef.current;
+      if (!body) {
         return;
       }
 
-      const bounds = workspace.getBoundingClientRect();
+      const bounds = body.getBoundingClientRect();
       const total = compactLayout
         ? Math.max(1, bounds.height - DIVIDER_SIZE)
         : Math.max(1, bounds.width - DIVIDER_SIZE);
@@ -2273,6 +2495,41 @@ function App() {
     setIsResizing(false);
   };
 
+  const updatePaneSplitFromPointer = useCallback((clientX: number) => {
+    const workspace = workspaceRef.current;
+    if (!workspace) {
+      return;
+    }
+    const bounds = workspace.getBoundingClientRect();
+    const total = Math.max(1, bounds.width - DIVIDER_SIZE);
+    const mainSize = clientX - bounds.left;
+    setPaneSplitPercent(clamp(mainSize / total, MIN_SPLIT, MAX_SPLIT));
+  }, []);
+
+  const startPaneDividerResize = (
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setIsPaneResizing(true);
+  };
+
+  const movePaneDivider = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (isPaneResizing) {
+      updatePaneSplitFromPointer(event.clientX);
+    }
+  };
+
+  const stopPaneDividerResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setIsPaneResizing(false);
+  };
+
   const onBrowserDrop = async (event: React.DragEvent) => {
     if (!event.dataTransfer.files.length) {
       return;
@@ -2291,38 +2548,43 @@ function App() {
       );
     }
     if (dropped.length) {
-      setTabs((current) => [...current, ...dropped]);
-      setActiveTabId(dropped[dropped.length - 1].id);
+      for (const tab of dropped) {
+        addTabToActivePane(tab);
+      }
     }
   };
 
-  const activeLine = activeTab?.line ?? 1;
-  const activeColumn = activeTab?.column ?? 1;
+  const activeViewState =
+    activePane && activeTabId ? activePane.viewStates[activeTabId] : undefined;
+  const activeLine = activeViewState?.line ?? 1;
+  const activeColumn = activeViewState?.column ?? 1;
   const lineColumn = useMemo(
     () => ({ line: activeLine, column: activeColumn }),
     [activeColumn, activeLine],
   );
 
   const showTabContextMenu = useCallback(
-    (tabId: string, clientX: number, clientY: number) => {
+    (paneId: PaneId, tabId: string, clientX: number, clientY: number) => {
       const menuWidth = 214;
       const menuHeight = 330;
       setMenuOpen(false);
       setCommandPaletteOpen(false);
-      setActiveTabId(tabId);
+      setActivePaneId(paneId);
+      setActiveTabId(tabId, paneId);
       setContextMenu({
         x: Math.max(8, Math.min(clientX, innerWidth - menuWidth - 8)),
         y: Math.max(8, Math.min(clientY, innerHeight - menuHeight - 8)),
         tabId,
+        paneId,
       });
     },
-    [],
+    [setActivePaneId, setActiveTabId],
   );
 
   const openTabContextMenuForElement = useCallback(
-    (tabId: string, element: HTMLElement) => {
+    (paneId: PaneId, tabId: string, element: HTMLElement) => {
       const rect = element.getBoundingClientRect();
-      showTabContextMenu(tabId, rect.left + 12, rect.bottom + 4);
+      showTabContextMenu(paneId, tabId, rect.left + 12, rect.bottom + 4);
     },
     [showTabContextMenu],
   );
@@ -2345,41 +2607,88 @@ function App() {
       closeTabList();
     }
     const tabId = tabElement.dataset.tabId;
-    if (!tabId) {
+    const paneId = tabElement.dataset.paneId as PaneId | undefined;
+    if (!tabId || !paneId) {
       return;
     }
 
-    showTabContextMenu(tabId, event.clientX, event.clientY);
+    showTabContextMenu(paneId, tabId, event.clientX, event.clientY);
   };
 
+  const moveSelectedTabToOtherView = useCallback(
+    (paneId: PaneId, tabId: string) => {
+      const result = moveTabToOtherPane(panesRef.current, paneId, tabId);
+      if (!result.changed) {
+        return;
+      }
+      if (panesRef.current.length === 1 && result.panes.length > 1) {
+        setPaneSplitPercent(0.5);
+      }
+      preserveTabFocusOnEditorMountRef.current = false;
+      setPanes(result.panes);
+      setActivePaneId(result.activePaneId, result.panes);
+      window.requestAnimationFrame(() => {
+        editorPaneRefs.current[result.activePaneId]?.focus();
+      });
+    },
+    [setActivePaneId],
+  );
+
+  const cloneSelectedTabToOtherView = useCallback(
+    (paneId: PaneId, tabId: string) => {
+      const result = addDocumentToOtherPane(panesRef.current, paneId, tabId);
+      if (!result.changed) {
+        return;
+      }
+      if (panesRef.current.length === 1 && result.panes.length > 1) {
+        setPaneSplitPercent(0.5);
+      }
+      preserveTabFocusOnEditorMountRef.current = false;
+      setPanes(result.panes);
+      setActivePaneId(result.activePaneId, result.panes);
+      window.requestAnimationFrame(() => {
+        editorPaneRefs.current[result.activePaneId]?.focus();
+      });
+    },
+    [setActivePaneId],
+  );
+
   const onTabContextAction = useCallback(
-    (action: string, tabId: string) => {
+    (action: string, paneId: PaneId, tabId: string) => {
+      const pane = getPane(panesRef.current, paneId);
       const currentTabs = tabsRef.current;
-      const index = currentTabs.findIndex((tab) => tab.id === tabId);
-      const tab = index >= 0 ? currentTabs[index] : null;
+      const tab =
+        currentTabs.find((candidate) => candidate.id === tabId) ?? null;
+      const paneTabIds = pane?.tabIds ?? [];
+      const index = paneTabIds.indexOf(tabId);
       setContextMenu(null);
       if (!tab) {
         return;
       }
 
       if (action === "close") {
-        closeTab(tabId);
+        closeTab(paneId, tabId);
       } else if (action === "close-others") {
         requestCloseTabs(
-          currentTabs
-            .filter((candidate) => candidate.id !== tabId)
-            .map((candidate) => candidate.id),
+          paneId,
+          paneTabIds.filter((candidateId) => candidateId !== tabId),
         );
       } else if (action === "close-right") {
-        requestCloseTabs(
-          currentTabs.slice(index + 1).map((candidate) => candidate.id),
-        );
+        requestCloseTabs(paneId, paneTabIds.slice(index + 1));
       } else if (action === "close-saved") {
         requestCloseTabs(
-          currentTabs
-            .filter((candidate) => !isDirty(candidate))
-            .map((candidate) => candidate.id),
+          paneId,
+          paneTabIds.filter((candidateId) => {
+            const candidate = currentTabs.find(
+              (item) => item.id === candidateId,
+            );
+            return candidate && !isDirty(candidate);
+          }),
         );
+      } else if (action === "move-to-other") {
+        moveSelectedTabToOtherView(paneId, tabId);
+      } else if (action === "clone-to-other") {
+        cloneSelectedTabToOtherView(paneId, tabId);
       } else if (action === "copy-path") {
         if (!tab.path) {
           return;
@@ -2400,15 +2709,14 @@ function App() {
         }
         void syncTabWithDisk(tabId, { manual: true });
       } else if (action === "rename") {
-        beginTabRename(tabId);
+        beginTabRename(tabId, paneId);
         return;
       }
       window.requestAnimationFrame(() => {
-        const target = tabStripRef.current
+        const strip = tabStripRefs.current[paneId];
+        const target = strip
           ? Array.from(
-              tabStripRef.current.querySelectorAll<HTMLElement>(
-                "[data-tab-id]",
-              ),
+              strip.querySelectorAll<HTMLElement>("[data-tab-id]"),
             ).find((element) => element.dataset.tabId === tabId)
           : null;
         if (target?.isConnected) {
@@ -2418,7 +2726,15 @@ function App() {
         }
       });
     },
-    [beginTabRename, closeTab, requestCloseTabs, showError, syncTabWithDisk],
+    [
+      beginTabRename,
+      cloneSelectedTabToOtherView,
+      closeTab,
+      moveSelectedTabToOtherView,
+      requestCloseTabs,
+      showError,
+      syncTabWithDisk,
+    ],
   );
 
   const openWindowSystemMenu = useCallback(
@@ -2499,7 +2815,9 @@ function App() {
   }, [showError]);
 
   const previewable = activeTab ? isMarkdownFile(activeTab.name) : false;
-  const effectivePreviewMode: PreviewMode = previewable ? previewMode : "off";
+  const hasTwoPanes = panes.length > 1;
+  const effectivePreviewMode: PreviewMode =
+    !hasTwoPanes && previewable ? previewMode : "off";
   const showPreview = effectivePreviewMode !== "off";
   const previewModeTooltip =
     effectivePreviewMode === "off"
@@ -2514,6 +2832,15 @@ function App() {
   const contextMenuTab = contextMenu
     ? (tabs.find((tab) => tab.id === contextMenu.tabId) ?? null)
     : null;
+  const contextMenuPane = contextMenu
+    ? getPane(panes, contextMenu.paneId)
+    : null;
+  const contextMenuCanMove = contextMenu
+    ? panes.length > 1 || (contextMenuPane?.tabIds.length ?? 0) > 1
+    : false;
+  const contextMenuCanClone = contextMenu
+    ? !isTabInPane(panes, otherPaneId(contextMenu.paneId), contextMenu.tabId)
+    : false;
   const editorMenuItems = useMemo<
     Array<{
       command: EditorCommand;
@@ -2601,22 +2928,8 @@ function App() {
       return;
     }
     menuButtonRef.current?.focus();
-  }, []);
+  }, [editorPaneRef]);
   focusPrimaryRef.current = focusPrimary;
-
-  const focusActiveTabOrMenu = useCallback(() => {
-    const tabId = activeTabIdRef.current;
-    const tab = tabId
-      ? Array.from(
-          tabStripRef.current?.querySelectorAll<HTMLElement>(".tab") ?? [],
-        ).find((element) => element.dataset.tabId === tabId)
-      : null;
-    if (tab) {
-      tab.focus();
-    } else {
-      menuButtonRef.current?.focus();
-    }
-  }, []);
 
   const cycleFocus = useCallback(
     (direction: 1 | -1) => {
@@ -2628,17 +2941,30 @@ function App() {
       if (header) {
         regions.push({
           contains: (element) => Boolean(element && header.contains(element)),
-          focus: focusActiveTabOrMenu,
+          focus: () => {
+            const activeTab =
+              header.querySelector<HTMLElement>(".tab.is-active");
+            (activeTab ?? menuButtonRef.current)?.focus();
+          },
         });
       }
-      const editor = document.querySelector<HTMLElement>(".editor-pane");
-      if (editor && editorPaneRef.current) {
-        regions.push({
-          contains: (element) => Boolean(element && editor.contains(element)),
-          focus: () => editorPaneRef.current?.focus(),
-        });
+      for (const pane of panes) {
+        const editor = document.querySelector<HTMLElement>(
+          `.editor-pane[data-pane-id="${pane.id}"]`,
+        );
+        if (editor && editorPaneRefs.current[pane.id]) {
+          regions.push({
+            contains: (element) => Boolean(element && editor.contains(element)),
+            focus: () => {
+              setActivePaneId(pane.id);
+              editorPaneRefs.current[pane.id]?.focus();
+            },
+          });
+        }
       }
-      const divider = document.querySelector<HTMLElement>(".pane-divider");
+      const divider =
+        document.querySelector<HTMLElement>(".editor-pane-divider") ??
+        document.querySelector<HTMLElement>(".preview-pane-divider");
       if (divider) {
         regions.push({
           contains: (element) => element === divider,
@@ -2671,7 +2997,7 @@ function App() {
           : (current + direction + regions.length) % regions.length;
       regions[next]?.focus();
     },
-    [focusActiveTabOrMenu],
+    [panes, setActivePaneId],
   );
 
   const openTabListFromKeyboard = useCallback(() => {
@@ -2690,7 +3016,7 @@ function App() {
         ? document.activeElement
         : anchor;
     openTabListAt(x, y, returnFocus);
-  }, [openTabListAt]);
+  }, [openTabListAt, tabStripRef]);
 
   const openWindowMenuFromKeyboard = useCallback(() => {
     if (!isTauriRuntime) {
@@ -2702,7 +3028,7 @@ function App() {
   }, [showError]);
 
   const activeTabIndex = activeTabId
-    ? tabs.findIndex((tab) => tab.id === activeTabId)
+    ? activePaneTabIds.indexOf(activeTabId)
     : -1;
   const appCommands = useMemo<AppCommand[]>(() => {
     const commands: AppCommand[] = [
@@ -2800,8 +3126,37 @@ function App() {
         shortcut: "Ctrl+W",
         enabled: Boolean(activeTab),
         run: () => {
-          if (activeTabIdRef.current) {
-            closeTab(activeTabIdRef.current);
+          const tabId = activeTabIdRef.current;
+          if (tabId) {
+            closeTab(activePaneIdRef.current, tabId);
+          }
+        },
+      },
+      {
+        id: "tabs.moveToOtherView",
+        category: "tabs",
+        label: text.moveToOtherView,
+        enabled: Boolean(activeTab),
+        keywords: "pane split move view",
+        run: () => {
+          const tabId = activeTabIdRef.current;
+          if (tabId) {
+            moveSelectedTabToOtherView(activePaneIdRef.current, tabId);
+          }
+        },
+      },
+      {
+        id: "tabs.cloneToOtherView",
+        category: "tabs",
+        label: text.cloneToOtherView,
+        enabled:
+          Boolean(activeTab) &&
+          !isTabInPane(panes, otherPaneId(activePaneId), activeTabId ?? ""),
+        keywords: "pane split clone duplicate view",
+        run: () => {
+          const tabId = activeTabIdRef.current;
+          if (tabId) {
+            cloneSelectedTabToOtherView(activePaneIdRef.current, tabId);
           }
         },
       },
@@ -2810,7 +3165,7 @@ function App() {
         category: "tabs",
         label: text.openTabsList,
         shortcut: "Ctrl+P",
-        enabled: tabs.length > 0,
+        enabled: activePaneTabs.length > 0,
         keywords: "quick open switch search tabs",
         run: openTabListFromKeyboard,
       },
@@ -2820,7 +3175,7 @@ function App() {
         label: text.nextTab,
         shortcut: "Ctrl+PageDown",
         aliases: ["Ctrl+Tab", "Alt+PageDown"],
-        enabled: tabs.length > 1,
+        enabled: activePaneTabs.length > 1,
         run: () => stepActiveTab(1),
       },
       {
@@ -2829,7 +3184,7 @@ function App() {
         label: text.previousTab,
         shortcut: "Ctrl+PageUp",
         aliases: ["Ctrl+Shift+Tab", "Alt+PageUp"],
-        enabled: tabs.length > 1,
+        enabled: activePaneTabs.length > 1,
         run: () => stepActiveTab(-1),
       },
       {
@@ -2847,7 +3202,8 @@ function App() {
         label: text.moveTabRight,
         shortcut: "Ctrl+Shift+PageDown",
         aliases: ["Ctrl+Alt+PageDown"],
-        enabled: activeTabIndex >= 0 && activeTabIndex < tabs.length - 1,
+        enabled:
+          activeTabIndex >= 0 && activeTabIndex < activePaneTabs.length - 1,
         run: () => moveActiveTab(1),
       },
       {
@@ -2857,8 +3213,9 @@ function App() {
         shortcut: "F2",
         enabled: Boolean(activeTab),
         run: () => {
-          if (activeTabIdRef.current) {
-            beginTabRename(activeTabIdRef.current);
+          const tabId = activeTabIdRef.current;
+          if (tabId) {
+            beginTabRename(tabId, activePaneIdRef.current);
           }
         },
       },
@@ -2866,13 +3223,13 @@ function App() {
         id: "tabs.closeOthers",
         category: "tabs",
         label: text.closeOtherTabs,
-        enabled: Boolean(activeTab) && tabs.length > 1,
+        enabled: Boolean(activeTab) && activePaneTabIds.length > 1,
         run: () => {
-          const current = tabsRef.current;
           requestCloseTabs(
-            current
-              .filter((tab) => tab.id !== activeTabIdRef.current)
-              .map((tab) => tab.id),
+            activePaneIdRef.current,
+            activePaneTabIds.filter(
+              (tabId) => tabId !== activeTabIdRef.current,
+            ),
           );
         },
       },
@@ -2880,10 +3237,12 @@ function App() {
         id: "tabs.closeRight",
         category: "tabs",
         label: text.closeTabsRight,
-        enabled: activeTabIndex >= 0 && activeTabIndex < tabs.length - 1,
+        enabled:
+          activeTabIndex >= 0 && activeTabIndex < activePaneTabIds.length - 1,
         run: () => {
           requestCloseTabs(
-            tabsRef.current.slice(activeTabIndex + 1).map((tab) => tab.id),
+            activePaneIdRef.current,
+            activePaneTabIds.slice(activeTabIndex + 1),
           );
         },
       },
@@ -2891,10 +3250,11 @@ function App() {
         id: "tabs.closeSaved",
         category: "tabs",
         label: text.closeSavedTabs,
-        enabled: tabs.some((tab) => !isDirty(tab)),
+        enabled: activePaneTabs.some((tab) => !isDirty(tab)),
         run: () => {
           requestCloseTabs(
-            tabsRef.current.filter((tab) => !isDirty(tab)).map((tab) => tab.id),
+            activePaneIdRef.current,
+            activePaneTabs.filter((tab) => !isDirty(tab)).map((tab) => tab.id),
           );
         },
       },
@@ -3089,9 +3449,14 @@ function App() {
     return commands;
   }, [
     activeTab,
+    activeTabId,
+    activePaneId,
+    activePaneTabIds,
+    activePaneTabs,
     activeTabIndex,
     beginTabRename,
     changeZoom,
+    cloneSelectedTabToOtherView,
     closeApp,
     closeApplicationMenu,
     closeTabList,
@@ -3100,14 +3465,17 @@ function App() {
     cycleFocus,
     editorSettings.lineNumbers,
     editorSettings.wordWrap,
+    editorPaneRef,
     effectivePreviewMode,
     minimizeAppWindow,
     moveActiveTab,
+    moveSelectedTabToOtherView,
     openFilePicker,
     openSettingsFile,
     openTabListFromKeyboard,
     openWindowMenuFromKeyboard,
     previewable,
+    panes,
     requestCloseTabs,
     saveAllTabs,
     saveTab,
@@ -3190,7 +3558,10 @@ function App() {
         /^Digit[1-9]$/.test(event.code)
       ) {
         const digit = event.code.slice(5);
-        const index = tabIndexForShortcut(digit, tabsRef.current.length);
+        const pane =
+          getPane(panesRef.current, activePaneIdRef.current) ??
+          panesRef.current[0];
+        const index = tabIndexForShortcut(digit, pane?.tabIds.length ?? 0);
         if (index !== null) {
           event.preventDefault();
           event.stopPropagation();
@@ -3313,6 +3684,7 @@ function App() {
   const handleTabKeyDown = (
     event: React.KeyboardEvent<HTMLDivElement>,
     tabIndex: number,
+    paneId: PaneId,
   ) => {
     if (
       event.nativeEvent.isComposing ||
@@ -3335,24 +3707,28 @@ function App() {
     if (reorderDirection !== null) {
       event.preventDefault();
       event.stopPropagation();
-      const count = tabsRef.current.length;
+      const paneTabIds = getPane(panesRef.current, paneId)?.tabIds ?? [];
+      const count = paneTabIds.length;
       const targetIndex = tabIndex + reorderDirection;
       if (targetIndex < 0 || targetIndex >= count) {
         return;
       }
-      const tab = tabsRef.current[tabIndex];
-      moveActiveTab(reorderDirection);
-      if (tab) {
-        restoreTabFocus(tab.id);
+      const tabId = paneTabIds[tabIndex];
+      if (tabId) {
+        setActivePaneId(paneId);
+        setPanes((current) =>
+          movePaneTabByOffset(current, paneId, tabId, reorderDirection),
+        );
+        restoreTabFocus(tabId, paneId);
       }
       return;
     }
     if (event.key === "F2") {
       event.preventDefault();
       event.stopPropagation();
-      const tab = tabsRef.current[tabIndex];
-      if (tab) {
-        beginTabRename(tab.id);
+      const tabId = getPane(panesRef.current, paneId)?.tabIds[tabIndex];
+      if (tabId) {
+        beginTabRename(tabId, paneId);
       }
       return;
     }
@@ -3362,13 +3738,13 @@ function App() {
     ) {
       event.preventDefault();
       event.stopPropagation();
-      const tab = tabsRef.current[tabIndex];
-      if (tab) {
-        openTabContextMenuForElement(tab.id, event.currentTarget);
+      const tabId = getPane(panesRef.current, paneId)?.tabIds[tabIndex];
+      if (tabId) {
+        openTabContextMenuForElement(paneId, tabId, event.currentTarget);
       }
       return;
     }
-    const count = tabsRef.current.length;
+    const count = getPane(panesRef.current, paneId)?.tabIds.length ?? 0;
     let nextIndex: number | null = null;
     if (event.key === "ArrowRight") {
       nextIndex = (tabIndex + 1) % count;
@@ -3381,12 +3757,14 @@ function App() {
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       event.stopPropagation();
+      setActivePaneId(paneId);
       selectTabByIndex(tabIndex, true);
       return;
     }
     if (nextIndex !== null) {
       event.preventDefault();
       event.stopPropagation();
+      setActivePaneId(paneId);
       selectTabByIndex(nextIndex, true);
     }
   };
@@ -3443,14 +3821,14 @@ function App() {
     if (!tabId) {
       return true;
     }
-    const current = tabsRef.current;
-    const index = current.findIndex((tab) => tab.id === tabId);
+    const current = getPane(panesRef.current, tabListPaneId)?.tabIds ?? [];
+    const index = current.indexOf(tabId);
     const targetIndex = index + direction;
     if (index < 0 || targetIndex < 0 || targetIndex >= current.length) {
       return true;
     }
 
-    moveTabByDirection(tabId, direction);
+    moveTabByDirection(tabId, direction, tabListPaneId);
     window.requestAnimationFrame(() => {
       if (focusedTabId) {
         const target = Array.from(
@@ -3464,6 +3842,509 @@ function App() {
       }
     });
     return true;
+  };
+
+  const renderPaneTabBar = (pane: EditorPaneState) => {
+    const paneScroll = tabScrollStates[pane.id];
+    const paneTabs = pane.tabIds
+      .map((tabId) => tabs.find((tab) => tab.id === tabId))
+      .filter((tab): tab is EditorTab => Boolean(tab));
+
+    return (
+      <>
+        <button
+          className="tab-scroll-button tab-scroll-left"
+          type="button"
+          data-tab-list-trigger
+          hidden={!paneScroll.hasOverflow}
+          aria-disabled={!paneScroll.canScrollLeft}
+          onClick={() => {
+            closeTabList();
+            if (paneScroll.canScrollLeft) {
+              scrollTabStrip(-1, pane.id);
+            }
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            openTabListAt(
+              event.clientX,
+              event.clientY + 4,
+              event.currentTarget,
+            );
+          }}
+          data-tooltip={text.scrollTabsLeft}
+          aria-label={text.scrollTabsLeft}
+        >
+          <ChevronLeft size={16} strokeWidth={1.8} />
+        </button>
+
+        <nav
+          className="tab-strip"
+          role="tablist"
+          aria-orientation="horizontal"
+          aria-label={text.openFiles}
+          ref={(element) => {
+            tabStripRefs.current[pane.id] = element;
+          }}
+          onScroll={() => updateTabScrollState(pane.id)}
+          onContextMenu={openWindowSystemMenu}
+        >
+          {paneTabs.map((tab, tabIndex) => {
+            const isActiveTab = tab.id === pane.activeTabId;
+            const isRenaming =
+              renamingTabId === tab.id && renamingPaneId === pane.id;
+            const isDragging =
+              draggedTabId === tab.id && draggedPaneId === pane.id;
+            const dropEdge =
+              tabDropTarget?.paneId === pane.id &&
+              tabDropTarget.tabId === tab.id &&
+              !isDragging
+                ? tabDropTarget.edge
+                : null;
+            return (
+              <div
+                key={`${pane.id}:${tab.id}`}
+                data-tab-id={tab.id}
+                data-pane-id={pane.id}
+                role="tab"
+                aria-selected={isActiveTab}
+                aria-label={displayPath(tab.path) || tab.name}
+                aria-keyshortcuts="F2 Shift+F10 Control+ArrowLeft Control+ArrowRight"
+                tabIndex={isRenaming ? -1 : isActiveTab ? 0 : -1}
+                className={`tab ${isActiveTab ? "is-active" : ""} ${
+                  isDragging ? "is-dragging" : ""
+                } ${dropEdge ? `drop-${dropEdge}` : ""}`}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || isRenaming) {
+                    return;
+                  }
+                  const target = event.target;
+                  if (
+                    target instanceof Element &&
+                    target.closest(".tab-close, .tab-rename-input")
+                  ) {
+                    return;
+                  }
+                  tabPointerDragRef.current = {
+                    pointerId: event.pointerId,
+                    sourceId: tab.id,
+                    paneId: pane.id,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    dragging: false,
+                  };
+                }}
+                onClick={(event) => {
+                  if (suppressTabClickRef.current) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    return;
+                  }
+                  const wasActive =
+                    activePaneIdRef.current === pane.id &&
+                    tab.id === activeTabIdRef.current;
+                  preserveTabFocusOnEditorMountRef.current = false;
+                  setActivePaneId(pane.id);
+                  setActiveTabId(tab.id, pane.id);
+                  if (wasActive) {
+                    editorPaneRefs.current[pane.id]?.focus();
+                  }
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeTab(pane.id, tab.id);
+                  }
+                }}
+                onMouseDown={(event) => {
+                  if (event.button === 1) {
+                    event.preventDefault();
+                  }
+                }}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(event, tabIndex, pane.id)
+                }
+                data-tooltip={`${displayPath(tab.path) || tab.name} (${text.dragToReorder}; ${text.middleClickToClose})`}
+              >
+                <FileText
+                  className="tab-file-icon"
+                  size={14}
+                  strokeWidth={1.7}
+                />
+                {isRenaming ? (
+                  <input
+                    className="tab-rename-input"
+                    value={renameDraft}
+                    aria-label={`${text.rename} ${tab.name}`}
+                    autoFocus
+                    onChange={(event) => setRenameDraft(event.target.value)}
+                    onClick={(event) => event.stopPropagation()}
+                    onBlur={() => void commitTabRename(tab.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        void commitTabRename(tab.id, true);
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        cancelTabRename();
+                        restoreTabFocus(tab.id, pane.id);
+                      }
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="tab-name"
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      setActivePaneId(pane.id);
+                      beginTabRename(tab.id, pane.id);
+                    }}
+                  >
+                    {tab.name}
+                  </span>
+                )}
+                {isDirty(tab) ? (
+                  <span className="tab-dirty-indicator" aria-hidden="true" />
+                ) : null}
+                <button
+                  type="button"
+                  className="tab-close"
+                  tabIndex={-1}
+                  aria-label={`${text.closeTab} ${tab.name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeTab(pane.id, tab.id);
+                    window.requestAnimationFrame(() => {
+                      if (
+                        document.querySelector(
+                          '[role="dialog"][aria-modal="true"]',
+                        )
+                      ) {
+                        return;
+                      }
+                      const active = document.activeElement;
+                      if (!active || active === document.body) {
+                        focusPrimaryRef.current();
+                      }
+                    });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      closeTab(pane.id, tab.id);
+                    }
+                  }}
+                >
+                  <X size={13} strokeWidth={2} />
+                </button>
+              </div>
+            );
+          })}
+        </nav>
+
+        <button
+          className="tab-scroll-button tab-scroll-right"
+          type="button"
+          data-tab-list-trigger
+          hidden={!paneScroll.hasOverflow}
+          aria-disabled={!paneScroll.canScrollRight}
+          onClick={() => {
+            closeTabList();
+            if (paneScroll.canScrollRight) {
+              scrollTabStrip(1, pane.id);
+            }
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            openTabListAt(
+              event.clientX,
+              event.clientY + 4,
+              event.currentTarget,
+            );
+          }}
+          data-tooltip={text.scrollTabsRight}
+          aria-label={text.scrollTabsRight}
+        >
+          <ChevronRight size={16} strokeWidth={1.8} />
+        </button>
+
+        <button
+          className="tab-list-button"
+          type="button"
+          data-tab-list-trigger
+          hidden={!paneScroll.hasOverflow || paneTabs.length === 0}
+          aria-haspopup="dialog"
+          aria-expanded={tabListOpen && tabListPaneId === pane.id}
+          aria-controls="open-tabs-list"
+          data-tooltip={text.openTabsList}
+          aria-label={text.openTabsList}
+          onClick={(event) => {
+            if (tabListOpen && tabListPaneId === pane.id) {
+              closeTabList();
+              return;
+            }
+            setActivePaneId(pane.id);
+            const rect = event.currentTarget.getBoundingClientRect();
+            openTabListAt(
+              rect.right - 360,
+              rect.bottom + 4,
+              event.currentTarget,
+            );
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setActivePaneId(pane.id);
+            const rect = event.currentTarget.getBoundingClientRect();
+            openTabListAt(
+              rect.right - 360,
+              rect.bottom + 4,
+              event.currentTarget,
+            );
+          }}
+        >
+          <ChevronDown size={15} strokeWidth={1.8} />
+        </button>
+      </>
+    );
+  };
+
+  const renderPane = (pane: EditorPaneState) => {
+    const isActivePane = pane.id === activePaneId;
+    const paneDocument =
+      tabs.find((tab) => tab.id === pane.activeTabId) ?? null;
+    const viewState = pane.activeTabId
+      ? pane.viewStates[pane.activeTabId]
+      : undefined;
+    const singlePanePreview =
+      panes.length === 1 && paneDocument ? effectivePreviewMode : "off";
+    const paneHasPreview = singlePanePreview === "split";
+    const panePreviewOnly = singlePanePreview === "previewOnly";
+    const paneShowsPreview = singlePanePreview !== "off";
+    const paneShowsEditor = !panePreviewOnly;
+
+    return (
+      <section
+        className={`editor-pane-shell ${isActivePane ? "is-active" : ""}`}
+        key={pane.id}
+        data-pane-id={pane.id}
+        onPointerDown={() => setActivePaneId(pane.id)}
+        onFocusCapture={() => setActivePaneId(pane.id)}
+      >
+        <div
+          className={`pane-body ${paneHasPreview ? "has-preview" : ""} ${
+            panePreviewOnly ? "is-preview-only" : ""
+          }`}
+          ref={panes.length === 1 ? paneBodyRef : undefined}
+          style={
+            {
+              "--editor-share": `${splitPercent * 100}%`,
+            } as CSSProperties
+          }
+        >
+          {paneDocument ? (
+            <>
+              {paneShowsEditor ? (
+                <section
+                  className="editor-pane"
+                  data-pane-id={pane.id}
+                  data-editor-theme={editorSettings.theme}
+                  aria-label={
+                    panes.length > 1 ? `${text.editor} ${pane.id}` : text.editor
+                  }
+                >
+                  <EditorPane
+                    key={`${pane.id}:${paneDocument.id}`}
+                    ref={(handle) => {
+                      editorPaneRefs.current[pane.id] = handle;
+                    }}
+                    value={paneDocument.content}
+                    name={paneDocument.name}
+                    themeMode={themeMode}
+                    editorTheme={editorSettings.theme}
+                    wordWrap={editorSettings.wordWrap}
+                    tabSize={editorSettings.tabSize}
+                    showLineNumbers={editorSettings.lineNumbers}
+                    vimMode={editorSettings.vimMode}
+                    autoFocus={
+                      isActivePane && !preserveTabFocusOnEditorMountRef.current
+                    }
+                    onVimModeChange={
+                      isActivePane ? setVimModeLabel : () => undefined
+                    }
+                    actions={{
+                      save: saveActiveTab,
+                      quit: quitActiveTab,
+                      saveAndQuit: saveAndQuitActiveTab,
+                      saveAll: saveAllTabs,
+                      quitAll: quitAllTabs,
+                      newTab: () => {
+                        setActivePaneId(pane.id);
+                        createNewTab();
+                      },
+                      nextTab: () => {
+                        setActivePaneId(pane.id);
+                        stepActiveTab(1);
+                      },
+                      previousTab: () => {
+                        setActivePaneId(pane.id);
+                        stepActiveTab(-1);
+                      },
+                      openFile: openVimFile,
+                      reloadFile: reloadActiveVimFile,
+                    }}
+                    initialCursor={viewState?.cursor ?? 0}
+                    initialScrollTop={viewState?.scrollTop ?? 0}
+                    onChange={(content) =>
+                      updateTabById(paneDocument.id, (tab) => ({
+                        ...tab,
+                        content,
+                      }))
+                    }
+                    onCursorChange={(cursor, line, column) =>
+                      setPanes((current) =>
+                        updatePaneViewState(
+                          current,
+                          pane.id,
+                          paneDocument.id,
+                          (state) => ({
+                            ...state,
+                            cursor,
+                            line,
+                            column,
+                          }),
+                        ),
+                      )
+                    }
+                    onContentClick={(_, line) => {
+                      if (panes.length === 1) {
+                        syncPreviewToEditorClick(line);
+                      }
+                    }}
+                    onScrollChange={(scrollTop) =>
+                      setPanes((current) =>
+                        updatePaneViewState(
+                          current,
+                          pane.id,
+                          paneDocument.id,
+                          (state) => ({ ...state, scrollTop }),
+                        ),
+                      )
+                    }
+                  />
+                </section>
+              ) : null}
+
+              {paneHasPreview ? (
+                <div
+                  className="pane-divider preview-pane-divider"
+                  role="separator"
+                  tabIndex={0}
+                  aria-label={text.resizeEditorPreview}
+                  aria-orientation={compactLayout ? "horizontal" : "vertical"}
+                  aria-valuemin={Math.round(MIN_SPLIT * 100)}
+                  aria-valuemax={Math.round(MAX_SPLIT * 100)}
+                  aria-valuenow={Math.round(splitPercent * 100)}
+                  data-tooltip={text.resizeEditorPreviewHelp}
+                  onPointerDown={startDividerResize}
+                  onPointerMove={moveDivider}
+                  onPointerUp={stopDividerResize}
+                  onPointerCancel={stopDividerResize}
+                  onDoubleClick={() => setSplitPercent(0.5)}
+                  onKeyDown={(event) => {
+                    const decrease = compactLayout
+                      ? event.key === "ArrowUp"
+                      : event.key === "ArrowLeft";
+                    const increase = compactLayout
+                      ? event.key === "ArrowDown"
+                      : event.key === "ArrowRight";
+                    if (decrease || increase) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const step = event.shiftKey ? 0.05 : 0.02;
+                      setSplitPercent((current) =>
+                        clamp(
+                          current + (increase ? step : -step),
+                          MIN_SPLIT,
+                          MAX_SPLIT,
+                        ),
+                      );
+                    } else if (event.key === "Home") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setSplitPercent(0.5);
+                    }
+                  }}
+                />
+              ) : null}
+
+              {paneShowsPreview ? (
+                <section
+                  className="preview-pane"
+                  aria-label={text.preview}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setContextMenu(null);
+                  }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="preview-loading">{text.loading}</div>
+                    }
+                  >
+                    <MarkdownPreview
+                      ref={previewRef}
+                      content={paneDocument.content}
+                      label={text.preview}
+                      onSourceLineClick={syncEditorToPreviewClick}
+                      onEscape={() => editorPaneRefs.current[pane.id]?.focus()}
+                      sourcePath={paneDocument.path}
+                      themeMode={themeMode}
+                    />
+                  </Suspense>
+                </section>
+              ) : null}
+            </>
+          ) : (
+            <section className="empty-state">
+              <div className="empty-icon">
+                <FileText size={30} strokeWidth={1.35} />
+              </div>
+              <h1>{text.emptyTitle}</h1>
+              <p>{text.emptyDescription}</p>
+              <div className="empty-actions">
+                <button
+                  className="primary-button"
+                  onClick={() => void openFilePicker()}
+                  aria-keyshortcuts="Control+O"
+                >
+                  <FolderOpen size={16} />
+                  {text.openFile}
+                </button>
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    setActivePaneId(pane.id);
+                    createNewTab();
+                  }}
+                  aria-keyshortcuts="Control+N"
+                >
+                  <FilePlus2 size={16} />
+                  {text.newFile}
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+      </section>
+    );
   };
 
   return (
@@ -3487,7 +4368,14 @@ function App() {
       onDrop={(event) => void onBrowserDrop(event)}
       onContextMenu={openContextMenu}
     >
-      <header className="top-bar">
+      <header
+        className={`top-bar ${hasTwoPanes ? "has-editor-panes" : ""}`}
+        style={
+          {
+            "--pane-split": String(paneSplitPercent),
+          } as CSSProperties
+        }
+      >
         <div
           className="menu-anchor"
           ref={menuRef}
@@ -3676,7 +4564,7 @@ function App() {
                         closeApplicationMenu();
                         const tabId = activeTabIdRef.current;
                         if (tabId) {
-                          closeTab(tabId);
+                          closeTab(activePaneIdRef.current, tabId);
                         }
                       }}
                     >
@@ -3858,543 +4746,213 @@ function App() {
           ) : null}
         </div>
 
-        <button
-          className="tab-scroll-button tab-scroll-left"
-          type="button"
-          data-tab-list-trigger
-          hidden={!tabScrollState.hasOverflow}
-          aria-disabled={!tabScrollState.canScrollLeft}
-          onClick={() => {
-            closeTabList();
-            if (tabScrollState.canScrollLeft) {
-              scrollTabStrip(-1);
-            }
-          }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            openTabListAt(
-              event.clientX,
-              event.clientY + 4,
-              event.currentTarget,
-            );
-          }}
-          data-tooltip={text.scrollTabsLeft}
-          aria-label={text.scrollTabsLeft}
-        >
-          <ChevronLeft size={16} strokeWidth={1.8} />
-        </button>
+        {hasTwoPanes && panes[0] ? (
+          <div className="topbar-pane-tab-group" data-pane-id={panes[0].id}>
+            {renderPaneTabBar(panes[0])}
+          </div>
+        ) : null}
 
-        <nav
-          className="tab-strip"
-          role="tablist"
-          aria-orientation="horizontal"
-          aria-label={text.openFiles}
-          ref={tabStripRef}
-          onScroll={updateTabScrollState}
-          onContextMenu={openWindowSystemMenu}
-        >
-          {tabs.map((tab, tabIndex) => (
+        {hasTwoPanes ? (
+          <div className="topbar-pane-divider" aria-hidden="true" />
+        ) : null}
+
+        <div className="topbar-trailing">
+          {hasTwoPanes && panes[1] ? (
             <div
-              key={tab.id}
-              data-tab-id={tab.id}
-              role="tab"
-              aria-selected={tab.id === activeTabId}
-              aria-label={displayPath(tab.path) || tab.name}
-              aria-keyshortcuts="F2 Shift+F10 Control+ArrowLeft Control+ArrowRight"
-              tabIndex={
-                renamingTabId === tab.id ? -1 : tab.id === activeTabId ? 0 : -1
-              }
-              className={`tab ${tab.id === activeTabId ? "is-active" : ""} ${
-                draggedTabId === tab.id ? "is-dragging" : ""
-              } ${
-                tabDropTarget?.tabId === tab.id && draggedTabId !== tab.id
-                  ? `drop-${tabDropTarget.edge}`
-                  : ""
-              }`}
-              onPointerDown={(event) => {
-                if (event.button !== 0 || renamingTabId === tab.id) {
-                  return;
-                }
-                const target = event.target;
-                if (
-                  target instanceof Element &&
-                  target.closest(".tab-close, .tab-rename-input")
-                ) {
-                  return;
-                }
-                tabPointerDragRef.current = {
-                  pointerId: event.pointerId,
-                  sourceId: tab.id,
-                  startX: event.clientX,
-                  startY: event.clientY,
-                  dragging: false,
-                };
-              }}
-              onClick={(event) => {
-                if (suppressTabClickRef.current) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  return;
-                }
-                const wasActive = tab.id === activeTabIdRef.current;
-                preserveTabFocusOnEditorMountRef.current = false;
-                setActiveTabId(tab.id);
-                if (wasActive) {
-                  editorPaneRef.current?.focus();
-                }
-              }}
-              onAuxClick={(event) => {
-                if (event.button === 1) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  closeTab(tab.id);
-                }
-              }}
-              onMouseDown={(event) => {
-                if (event.button === 1) {
-                  event.preventDefault();
-                }
-              }}
-              onKeyDown={(event) => handleTabKeyDown(event, tabIndex)}
-              data-tooltip={`${displayPath(tab.path) || tab.name} (${text.dragToReorder}; ${text.middleClickToClose})`}
+              className="topbar-pane-tab-group is-secondary"
+              data-pane-id={panes[1].id}
             >
-              <FileText className="tab-file-icon" size={14} strokeWidth={1.7} />
-              {renamingTabId === tab.id ? (
-                <input
-                  className="tab-rename-input"
-                  value={renameDraft}
-                  aria-label={`${text.rename} ${tab.name}`}
-                  autoFocus
-                  onChange={(event) => setRenameDraft(event.target.value)}
-                  onClick={(event) => event.stopPropagation()}
-                  onBlur={() => void commitTabRename(tab.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      void commitTabRename(tab.id, true);
-                    } else if (event.key === "Escape") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      cancelTabRename();
-                      restoreTabFocus(tab.id);
-                    }
-                  }}
-                />
-              ) : (
-                <span
-                  className="tab-name"
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    beginTabRename(tab.id);
-                  }}
-                >
-                  {tab.name}
-                </span>
-              )}
-              {isDirty(tab) ? (
-                <span className="tab-dirty-indicator" aria-hidden="true" />
-              ) : null}
-              <button
-                type="button"
-                className="tab-close"
-                tabIndex={-1}
-                aria-label={`${text.closeTab} ${tab.name}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  closeTab(tab.id);
-                  window.requestAnimationFrame(() => {
-                    if (
-                      document.querySelector(
-                        '[role="dialog"][aria-modal="true"]',
-                      )
-                    ) {
-                      return;
-                    }
-                    const active = document.activeElement;
-                    if (!active || active === document.body) {
-                      focusPrimaryRef.current();
-                    }
-                  });
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    closeTab(tab.id);
-                  }
-                }}
-              >
-                <X size={13} strokeWidth={2} />
-              </button>
+              {renderPaneTabBar(panes[1])}
             </div>
-          ))}
-        </nav>
+          ) : !hasTwoPanes && activePane ? (
+            <div className="topbar-pane-tab-group" data-pane-id={activePane.id}>
+              {renderPaneTabBar(activePane)}
+            </div>
+          ) : null}
 
-        <button
-          className="tab-scroll-button tab-scroll-right"
-          type="button"
-          data-tab-list-trigger
-          hidden={!tabScrollState.hasOverflow}
-          aria-disabled={!tabScrollState.canScrollRight}
-          onClick={() => {
-            closeTabList();
-            if (tabScrollState.canScrollRight) {
-              scrollTabStrip(1);
-            }
-          }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            openTabListAt(
-              event.clientX,
-              event.clientY + 4,
-              event.currentTarget,
-            );
-          }}
-          data-tooltip={text.scrollTabsRight}
-          aria-label={text.scrollTabsRight}
-        >
-          <ChevronRight size={16} strokeWidth={1.8} />
-        </button>
-
-        <button
-          className="tab-list-button"
-          type="button"
-          data-tab-list-trigger
-          hidden={!tabScrollState.hasOverflow || tabs.length === 0}
-          aria-haspopup="dialog"
-          aria-expanded={tabListOpen}
-          aria-controls="open-tabs-list"
-          data-tooltip={text.openTabsList}
-          aria-label={text.openTabsList}
-          onClick={(event) => {
-            if (tabListOpen) {
-              closeTabList();
-              return;
-            }
-            const rect = event.currentTarget.getBoundingClientRect();
-            openTabListAt(
-              rect.right - 360,
-              rect.bottom + 4,
-              event.currentTarget,
-            );
-          }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const rect = event.currentTarget.getBoundingClientRect();
-            openTabListAt(
-              rect.right - 360,
-              rect.bottom + 4,
-              event.currentTarget,
-            );
-          }}
-        >
-          <ChevronDown size={15} strokeWidth={1.8} />
-        </button>
-
-        <div
-          className="window-drag-region"
-          aria-hidden="true"
-          data-tooltip={text.windowDragHelp}
-          onPointerDown={(event) => {
-            if (event.button !== 0) {
-              return;
-            }
-            windowDragRef.current = {
-              pointerId: event.pointerId,
-              startX: event.clientX,
-              startY: event.clientY,
-              started: false,
-            };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const drag = windowDragRef.current;
-            if (
-              !drag ||
-              drag.pointerId !== event.pointerId ||
-              drag.started ||
-              Math.hypot(
-                event.clientX - drag.startX,
-                event.clientY - drag.startY,
-              ) < 4
-            ) {
-              return;
-            }
-            drag.started = true;
-            void startWindowDragging().catch((error) => {
-              showError(`Could not move window: ${String(error)}`);
-            });
-          }}
-          onPointerUp={(event) => {
-            if (windowDragRef.current?.pointerId === event.pointerId) {
+          <div
+            className="window-drag-region"
+            aria-hidden="true"
+            data-tooltip={text.windowDragHelp}
+            onPointerDown={(event) => {
+              if (event.button !== 0) {
+                return;
+              }
+              windowDragRef.current = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                started: false,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const drag = windowDragRef.current;
+              if (
+                !drag ||
+                drag.pointerId !== event.pointerId ||
+                drag.started ||
+                Math.hypot(
+                  event.clientX - drag.startX,
+                  event.clientY - drag.startY,
+                ) < 4
+              ) {
+                return;
+              }
+              drag.started = true;
+              void startWindowDragging().catch((error) => {
+                showError(`Could not move window: ${String(error)}`);
+              });
+            }}
+            onPointerUp={(event) => {
+              if (windowDragRef.current?.pointerId === event.pointerId) {
+                windowDragRef.current = null;
+              }
+            }}
+            onPointerCancel={() => {
               windowDragRef.current = null;
-            }
-          }}
-          onPointerCancel={() => {
-            windowDragRef.current = null;
-          }}
-          onLostPointerCapture={() => {
-            windowDragRef.current = null;
-          }}
-          onDoubleClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            windowDragRef.current = null;
-            closeTabList();
-            setMenuOpen(false);
-            createNewTab();
-          }}
-          onContextMenu={openWindowSystemMenu}
-        />
+            }}
+            onLostPointerCapture={() => {
+              windowDragRef.current = null;
+            }}
+            onDoubleClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              windowDragRef.current = null;
+              closeTabList();
+              setMenuOpen(false);
+              createNewTab();
+            }}
+            onContextMenu={openWindowSystemMenu}
+          />
 
-        <div
-          className="tab-bar-actions"
-          onContextMenu={suppressNativeContextMenu}
-        >
-          <button
-            className="new-tab-button"
-            onClick={createNewTab}
-            data-tooltip={text.newFile}
-            aria-label={text.newFile}
-            aria-keyshortcuts="Control+N"
+          <div
+            className="tab-bar-actions"
+            onContextMenu={suppressNativeContextMenu}
           >
-            <FilePlus2 size={15} strokeWidth={1.8} />
-          </button>
-          <button
-            className={`preview-button ${showPreview ? "is-active" : ""}`}
-            disabled={!previewable}
-            onClick={() =>
-              setPreviewMode((current) => nextPreviewMode(current))
-            }
-            data-tooltip={previewModeTooltip}
-            aria-label={previewModeTooltip}
-            aria-keyshortcuts="Control+Shift+M"
-          >
-            {effectivePreviewMode === "previewOnly" ? (
-              <Square size={17} strokeWidth={1.8} />
-            ) : effectivePreviewMode === "split" ? (
-              <Columns2 size={17} strokeWidth={1.8} />
-            ) : (
-              <EyeOff size={17} strokeWidth={1.8} />
-            )}
-          </button>
-        </div>
+            <button
+              className="new-tab-button"
+              onClick={createNewTab}
+              data-tooltip={text.newFile}
+              aria-label={text.newFile}
+              aria-keyshortcuts="Control+N"
+            >
+              <FilePlus2 size={15} strokeWidth={1.8} />
+            </button>
+            {panes.length === 1 ? (
+              <button
+                className={`preview-button ${showPreview ? "is-active" : ""}`}
+                disabled={!previewable}
+                onClick={() =>
+                  setPreviewMode((current) => nextPreviewMode(current))
+                }
+                data-tooltip={previewModeTooltip}
+                aria-label={previewModeTooltip}
+                aria-keyshortcuts="Control+Shift+M"
+              >
+                {effectivePreviewMode === "previewOnly" ? (
+                  <Square size={17} strokeWidth={1.8} />
+                ) : effectivePreviewMode === "split" ? (
+                  <Columns2 size={17} strokeWidth={1.8} />
+                ) : (
+                  <EyeOff size={17} strokeWidth={1.8} />
+                )}
+              </button>
+            ) : null}
+          </div>
 
-        <div
-          className="window-controls"
-          aria-label="Window controls"
-          onContextMenu={suppressNativeContextMenu}
-        >
-          <button
-            className="window-control-button"
-            type="button"
-            onClick={minimizeAppWindow}
-            data-tooltip={text.minimize}
-            aria-label={text.minimizeWindow}
+          <div
+            className="window-controls"
+            aria-label="Window controls"
+            onContextMenu={suppressNativeContextMenu}
           >
-            <Minus size={14} strokeWidth={1.7} />
-          </button>
-          <button
-            className={`window-control-button ${snapOverlayHovered ? "is-snap-hover" : ""}`}
-            type="button"
-            ref={maximizeButtonRef}
-            onClick={toggleAppWindowMaximized}
-            data-tooltip={windowMaximized ? text.restore : text.maximize}
-            aria-label={
-              windowMaximized ? text.restoreWindow : text.maximizeWindow
-            }
-          >
-            {windowMaximized ? (
-              <RestoreIcon size={12} strokeWidth={1.7} />
-            ) : (
-              <Square size={12} strokeWidth={1.7} />
-            )}
-          </button>
-          <button
-            className="window-control-button window-close-button"
-            type="button"
-            onClick={closeApp}
-            data-tooltip={text.close}
-            aria-label={text.closeWindow}
-          >
-            <X size={14} strokeWidth={1.8} />
-          </button>
+            <button
+              className="window-control-button"
+              type="button"
+              onClick={minimizeAppWindow}
+              data-tooltip={text.minimize}
+              aria-label={text.minimizeWindow}
+            >
+              <Minus size={14} strokeWidth={1.7} />
+            </button>
+            <button
+              className={`window-control-button ${snapOverlayHovered ? "is-snap-hover" : ""}`}
+              type="button"
+              ref={maximizeButtonRef}
+              onClick={toggleAppWindowMaximized}
+              data-tooltip={windowMaximized ? text.restore : text.maximize}
+              aria-label={
+                windowMaximized ? text.restoreWindow : text.maximizeWindow
+              }
+            >
+              {windowMaximized ? (
+                <RestoreIcon size={12} strokeWidth={1.7} />
+              ) : (
+                <Square size={12} strokeWidth={1.7} />
+              )}
+            </button>
+            <button
+              className="window-control-button window-close-button"
+              type="button"
+              onClick={closeApp}
+              data-tooltip={text.close}
+              aria-label={text.closeWindow}
+            >
+              <X size={14} strokeWidth={1.8} />
+            </button>
+          </div>
         </div>
       </header>
 
       <main
         className={`workspace ${
-          effectivePreviewMode === "split" ? "has-preview" : ""
-        } ${
-          effectivePreviewMode === "previewOnly" ? "is-preview-only" : ""
-        } ${isResizing ? "is-resizing" : ""}`}
+          hasTwoPanes ? "has-editor-panes" : ""
+        } ${isResizing || isPaneResizing ? "is-resizing" : ""}`}
         ref={workspaceRef}
         style={
           {
-            "--editor-share": `${splitPercent * 100}%`,
+            "--pane-split": String(paneSplitPercent),
           } as CSSProperties
         }
       >
-        {activeTab ? (
-          <>
-            {effectivePreviewMode !== "previewOnly" ? (
-              <section
-                className="editor-pane"
-                key="editor-pane"
-                aria-label={text.editor}
-                data-editor-theme={editorSettings.theme}
-              >
-                <EditorPane
-                  key={activeTab.id}
-                  ref={editorPaneRef}
-                  value={activeTab.content}
-                  name={activeTab.name}
-                  themeMode={themeMode}
-                  editorTheme={editorSettings.theme}
-                  wordWrap={editorSettings.wordWrap}
-                  tabSize={editorSettings.tabSize}
-                  showLineNumbers={editorSettings.lineNumbers}
-                  vimMode={editorSettings.vimMode}
-                  autoFocus={!preserveTabFocusOnEditorMountRef.current}
-                  onVimModeChange={setVimModeLabel}
-                  actions={{
-                    save: saveActiveTab,
-                    quit: quitActiveTab,
-                    saveAndQuit: saveAndQuitActiveTab,
-                    saveAll: saveAllTabs,
-                    quitAll: quitAllTabs,
-                    newTab: createNewTab,
-                    nextTab: () => stepActiveTab(1),
-                    previousTab: () => stepActiveTab(-1),
-                    openFile: openVimFile,
-                    reloadFile: reloadActiveVimFile,
-                  }}
-                  initialCursor={activeTab.cursor}
-                  initialScrollTop={activeTab.scrollTop}
-                  onChange={(content) =>
-                    updateTabById(activeTab.id, (tab) => ({ ...tab, content }))
-                  }
-                  onCursorChange={(cursor, line, column) =>
-                    updateTabById(activeTab.id, (tab) => ({
-                      ...tab,
-                      cursor,
-                      line,
-                      column,
-                    }))
-                  }
-                  onContentClick={(_, line) => syncPreviewToEditorClick(line)}
-                  onScrollChange={(scrollTop) =>
-                    updateTabById(activeTab.id, (tab) => ({
-                      ...tab,
-                      scrollTop,
-                    }))
-                  }
-                />
-              </section>
-            ) : null}
-            {effectivePreviewMode === "split" ? (
-              <div
-                className="pane-divider"
-                key="pane-divider"
-                role="separator"
-                tabIndex={0}
-                aria-label={text.resizeEditorPreview}
-                aria-orientation={compactLayout ? "horizontal" : "vertical"}
-                aria-valuemin={Math.round(MIN_SPLIT * 100)}
-                aria-valuemax={Math.round(MAX_SPLIT * 100)}
-                aria-valuenow={Math.round(splitPercent * 100)}
-                data-tooltip={text.resizeEditorPreviewHelp}
-                onPointerDown={startDividerResize}
-                onPointerMove={moveDivider}
-                onPointerUp={stopDividerResize}
-                onPointerCancel={stopDividerResize}
-                onDoubleClick={() => setSplitPercent(0.5)}
-                onKeyDown={(event) => {
-                  const decrease = compactLayout
-                    ? event.key === "ArrowUp"
-                    : event.key === "ArrowLeft";
-                  const increase = compactLayout
-                    ? event.key === "ArrowDown"
-                    : event.key === "ArrowRight";
-                  if (decrease || increase) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const step = event.shiftKey ? 0.05 : 0.02;
-                    setSplitPercent((current) =>
-                      clamp(
-                        current + (increase ? step : -step),
-                        MIN_SPLIT,
-                        MAX_SPLIT,
-                      ),
-                    );
-                  } else if (event.key === "Home") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setSplitPercent(0.5);
-                  }
-                }}
-              />
-            ) : null}
-            {showPreview ? (
-              <section
-                className="preview-pane"
-                key="preview-pane"
-                aria-label={text.preview}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setContextMenu(null);
-                }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="preview-loading">{text.loading}</div>
-                  }
-                >
-                  <MarkdownPreview
-                    ref={previewRef}
-                    content={activeTab.content}
-                    label={text.preview}
-                    onSourceLineClick={syncEditorToPreviewClick}
-                    onEscape={() => editorPaneRef.current?.focus()}
-                    sourcePath={activeTab.path}
-                    themeMode={themeMode}
-                  />
-                </Suspense>
-              </section>
-            ) : null}
-          </>
-        ) : (
-          <section className="empty-state">
-            <div className="empty-icon">
-              <FileText size={30} strokeWidth={1.35} />
-            </div>
-            <h1>{text.emptyTitle}</h1>
-            <p>{text.emptyDescription}</p>
-            <div className="empty-actions">
-              <button
-                className="primary-button"
-                onClick={() => void openFilePicker()}
-                aria-keyshortcuts="Control+O"
-              >
-                <FolderOpen size={16} />
-                {text.openFile}
-              </button>
-              <button
-                className="secondary-button"
-                onClick={createNewTab}
-                aria-keyshortcuts="Control+N"
-              >
-                <FilePlus2 size={16} />
-                {text.newFile}
-              </button>
-            </div>
-          </section>
-        )}
+        {renderPane(panes[0])}
+        {panes.length > 1 ? (
+          <div
+            className="pane-divider editor-pane-divider"
+            role="separator"
+            tabIndex={0}
+            aria-label={text.resizeEditorPanes}
+            aria-orientation="vertical"
+            aria-valuemin={Math.round(MIN_SPLIT * 100)}
+            aria-valuemax={Math.round(MAX_SPLIT * 100)}
+            aria-valuenow={Math.round(paneSplitPercent * 100)}
+            data-tooltip={text.resizeEditorPanesHelp}
+            onPointerDown={startPaneDividerResize}
+            onPointerMove={movePaneDivider}
+            onPointerUp={stopPaneDividerResize}
+            onPointerCancel={stopPaneDividerResize}
+            onDoubleClick={() => setPaneSplitPercent(0.5)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                event.stopPropagation();
+                const step = event.shiftKey ? 0.05 : 0.02;
+                setPaneSplitPercent((current) =>
+                  clamp(
+                    current + (event.key === "ArrowRight" ? step : -step),
+                    MIN_SPLIT,
+                    MAX_SPLIT,
+                  ),
+                );
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                event.stopPropagation();
+                setPaneSplitPercent(0.5);
+              }
+            }}
+          />
+        ) : null}
+        {panes[1] ? renderPane(panes[1]) : null}
       </main>
 
       <footer className="status-bar" onContextMenu={suppressNativeContextMenu}>
@@ -4434,7 +4992,9 @@ function App() {
         >
           <header className="tab-list-header">
             <span>{text.openTabsList}</span>
-            <span className="tab-list-count">{tabs.length}</span>
+            <span className="tab-list-count">
+              {getPane(panes, tabListPaneId)?.tabIds.length ?? 0}
+            </span>
           </header>
           <div className="tab-list-search">
             <Search size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -4481,11 +5041,15 @@ function App() {
                   key={tab.id}
                   data-tab-id={tab.id}
                   className={`tab-list-item ${
-                    tab.id === activeTabId ? "is-active" : ""
+                    tabListPaneId === activePaneId && tab.id === activeTabId
+                      ? "is-active"
+                      : ""
                   }`}
                   type="button"
                   role="option"
-                  aria-selected={tab.id === activeTabId}
+                  aria-selected={
+                    tabListPaneId === activePaneId && tab.id === activeTabId
+                  }
                   aria-keyshortcuts="Control+ArrowUp Control+ArrowDown"
                   data-tooltip={displayPath(tab.path) || tab.name}
                   onClick={() => selectTabFromList(tab.id)}
@@ -4493,7 +5057,7 @@ function App() {
                     if (event.button === 1) {
                       event.preventDefault();
                       event.stopPropagation();
-                      closeTab(tab.id);
+                      closeTab(tabListPaneId, tab.id);
                     }
                   }}
                   onMouseDown={(event) => {
@@ -4516,7 +5080,8 @@ function App() {
                     ) {
                       event.preventDefault();
                       event.stopPropagation();
-                      setActiveTabId(tab.id);
+                      setActivePaneId(tabListPaneId);
+                      setActiveTabId(tab.id, tabListPaneId);
                       return;
                     }
                     if (event.key === "ArrowDown") {
@@ -4598,7 +5163,9 @@ function App() {
             type="button"
             role="menuitem"
             ref={firstTabContextMenuItemRef}
-            onClick={() => onTabContextAction("close", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction("close", contextMenu.paneId, contextMenu.tabId)
+            }
           >
             <span>{text.closeTab}</span>
             <kbd>Ctrl+W</kbd>
@@ -4608,7 +5175,11 @@ function App() {
             type="button"
             role="menuitem"
             onClick={() =>
-              onTabContextAction("close-others", contextMenu.tabId)
+              onTabContextAction(
+                "close-others",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
             }
           >
             <span>{text.closeOtherTabs}</span>
@@ -4617,7 +5188,13 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
-            onClick={() => onTabContextAction("close-right", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction(
+                "close-right",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
           >
             <span>{text.closeTabsRight}</span>
           </button>
@@ -4625,7 +5202,13 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
-            onClick={() => onTabContextAction("close-saved", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction(
+                "close-saved",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
           >
             <span>{text.closeSavedTabs}</span>
           </button>
@@ -4634,8 +5217,45 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
+            disabled={!contextMenuCanMove}
+            onClick={() =>
+              onTabContextAction(
+                "move-to-other",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
+          >
+            <span>{text.moveToOtherView}</span>
+          </button>
+          <button
+            className="context-menu-item"
+            type="button"
+            role="menuitem"
+            disabled={!contextMenuCanClone}
+            onClick={() =>
+              onTabContextAction(
+                "clone-to-other",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
+          >
+            <span>{text.cloneToOtherView}</span>
+          </button>
+          <div className="context-menu-separator" role="separator" />
+          <button
+            className="context-menu-item"
+            type="button"
+            role="menuitem"
             disabled={!contextMenuTab?.path}
-            onClick={() => onTabContextAction("copy-path", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction(
+                "copy-path",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
           >
             <span>{text.copyFullPath}</span>
           </button>
@@ -4644,7 +5264,13 @@ function App() {
             type="button"
             role="menuitem"
             disabled={!contextMenuTab?.path}
-            onClick={() => onTabContextAction("open-folder", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction(
+                "open-folder",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
           >
             <span>{text.openContainingFolder}</span>
           </button>
@@ -4653,7 +5279,13 @@ function App() {
             type="button"
             role="menuitem"
             disabled={!contextMenuTab?.path}
-            onClick={() => onTabContextAction("reload-disk", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction(
+                "reload-disk",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
           >
             <span>{text.reloadFromDisk}</span>
             <kbd>F5</kbd>
@@ -4663,7 +5295,13 @@ function App() {
             className="context-menu-item"
             type="button"
             role="menuitem"
-            onClick={() => onTabContextAction("rename", contextMenu.tabId)}
+            onClick={() =>
+              onTabContextAction(
+                "rename",
+                contextMenu.paneId,
+                contextMenu.tabId,
+              )
+            }
           >
             <span>{text.rename}</span>
             <kbd>F2</kbd>

@@ -1,4 +1,5 @@
 import type {
+  EditorPaneState,
   EditorTab,
   PreviewMode,
   ThemeMode,
@@ -7,7 +8,9 @@ import type {
 
 type WorkspaceSnapshotInput = {
   tabs: EditorTab[];
-  activeTabId: string | null;
+  panes: EditorPaneState[];
+  activePaneId: WorkspaceSnapshot["activePaneId"];
+  paneSplitPercent: number;
   themeMode: ThemeMode;
   previewMode: PreviewMode;
   splitPercent: number;
@@ -18,7 +21,9 @@ type WorkspaceSnapshotInput = {
 
 export function createWorkspaceSnapshot({
   tabs,
-  activeTabId,
+  panes,
+  activePaneId,
+  paneSplitPercent,
   themeMode,
   previewMode,
   splitPercent,
@@ -26,12 +31,17 @@ export function createWorkspaceSnapshot({
   recentPaths,
   updatedAt = Date.now(),
 }: WorkspaceSnapshotInput): WorkspaceSnapshot {
+  const activePane =
+    panes.find((pane) => pane.id === activePaneId) ?? panes[0] ?? null;
   return {
-    version: 2,
+    version: 3,
     updatedAt,
     tabs,
+    panes,
+    activePaneId,
+    paneSplitPercent,
     recentPaths: [...recentPaths],
-    activeTabId,
+    activeTabId: activePane?.activeTabId ?? null,
     themeMode,
     previewMode,
     splitPercent,

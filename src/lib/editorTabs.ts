@@ -65,10 +65,6 @@ export function createUntitledTab(): EditorTab {
     content: "",
     savedContent: "",
     encoding: "UTF-8",
-    cursor: 0,
-    line: 1,
-    column: 1,
-    scrollTop: 0,
   };
 }
 
@@ -80,9 +76,5 @@ export function tabFromPayload(payload: FilePayload): EditorTab {
     content: payload.content,
     savedContent: payload.content,
     encoding: payload.encoding || "UTF-8",
-    cursor: 0,
-    line: 1,
-    column: 1,
-    scrollTop: 0,
   };
 }
