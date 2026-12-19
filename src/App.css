@@ -180,7 +180,7 @@ button:focus-visible,
   display: flex;
   min-width: 0;
   height: 35px;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   align-items: center;
 }
 
@@ -3316,7 +3316,7 @@ button:focus-visible,
 
   .window-drag-region {
     min-width: 25px;
-    flex: 0 0 25px;
+    flex: 1 1 25px;
   }
 
   .top-bar.has-editor-panes .window-drag-region {

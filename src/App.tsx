@@ -4630,6 +4630,68 @@ function App() {
     );
   };
 
+  const renderWindowDragRegion = (paneId: PaneId) => (
+    <div
+      className="window-drag-region"
+      data-pane-id={paneId}
+      aria-hidden="true"
+      data-tooltip={text.windowDragHelp}
+      onPointerDown={(event) => {
+        if (event.button !== 0) {
+          return;
+        }
+        setActivePaneId(paneId);
+        windowDragRef.current = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          started: false,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const drag = windowDragRef.current;
+        if (
+          !drag ||
+          drag.pointerId !== event.pointerId ||
+          drag.started ||
+          Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <
+            4
+        ) {
+          return;
+        }
+        drag.started = true;
+        void startWindowDragging().catch((error) => {
+          showError(`Could not move window: ${String(error)}`);
+        });
+      }}
+      onPointerUp={(event) => {
+        if (windowDragRef.current?.pointerId === event.pointerId) {
+          windowDragRef.current = null;
+        }
+      }}
+      onPointerCancel={() => {
+        windowDragRef.current = null;
+      }}
+      onLostPointerCapture={() => {
+        windowDragRef.current = null;
+      }}
+      onDoubleClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        windowDragRef.current = null;
+        setActivePaneId(paneId);
+        closeTabList();
+        setMenuOpen(false);
+        createNewTab();
+      }}
+      onContextMenu={(event) => {
+        setActivePaneId(paneId);
+        openWindowSystemMenu(event);
+      }}
+    />
+  );
+
   return (
     <div
       className={`app-shell ${draggedTabId ? "is-tab-dragging" : ""}`}
@@ -5123,6 +5185,7 @@ function App() {
         {hasTwoPanes && panes[0] ? (
           <div className="topbar-pane-tab-group" data-pane-id={panes[0].id}>
             {renderPaneTabBar(panes[0])}
+            {renderWindowDragRegion(panes[0].id)}
           </div>
         ) : null}
 
@@ -5137,68 +5200,14 @@ function App() {
               data-pane-id={panes[1].id}
             >
               {renderPaneTabBar(panes[1])}
+              {renderWindowDragRegion(panes[1].id)}
             </div>
           ) : !hasTwoPanes && activePane ? (
             <div className="topbar-pane-tab-group" data-pane-id={activePane.id}>
               {renderPaneTabBar(activePane)}
+              {renderWindowDragRegion(activePane.id)}
             </div>
           ) : null}
-
-          <div
-            className="window-drag-region"
-            aria-hidden="true"
-            data-tooltip={text.windowDragHelp}
-            onPointerDown={(event) => {
-              if (event.button !== 0) {
-                return;
-              }
-              windowDragRef.current = {
-                pointerId: event.pointerId,
-                startX: event.clientX,
-                startY: event.clientY,
-                started: false,
-              };
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={(event) => {
-              const drag = windowDragRef.current;
-              if (
-                !drag ||
-                drag.pointerId !== event.pointerId ||
-                drag.started ||
-                Math.hypot(
-                  event.clientX - drag.startX,
-                  event.clientY - drag.startY,
-                ) < 4
-              ) {
-                return;
-              }
-              drag.started = true;
-              void startWindowDragging().catch((error) => {
-                showError(`Could not move window: ${String(error)}`);
-              });
-            }}
-            onPointerUp={(event) => {
-              if (windowDragRef.current?.pointerId === event.pointerId) {
-                windowDragRef.current = null;
-              }
-            }}
-            onPointerCancel={() => {
-              windowDragRef.current = null;
-            }}
-            onLostPointerCapture={() => {
-              windowDragRef.current = null;
-            }}
-            onDoubleClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              windowDragRef.current = null;
-              closeTabList();
-              setMenuOpen(false);
-              createNewTab();
-            }}
-            onContextMenu={openWindowSystemMenu}
-          />
 
           <div
             className="tab-bar-actions"
