@@ -15,11 +15,15 @@ import {
 } from "@codemirror/commands";
 import {
   bracketMatching,
+  foldAll,
+  foldCode,
   foldGutter,
   foldKeymap,
   HighlightStyle,
   indentOnInput,
   syntaxHighlighting,
+  unfoldAll,
+  unfoldCode,
 } from "@codemirror/language";
 import {
   getSearchQuery,
@@ -69,8 +73,11 @@ import {
   detectEditorLineSeparator,
   normalizeLineSeparators,
 } from "../lib/editorTabs";
+import type { FoldEditorCommand } from "../lib/editorCommands";
 import { languageExtension } from "../lib/languages";
+import { openExternalUrl } from "../lib/platform";
 import { searchMatchLines } from "../lib/search";
+import { findExternalUrlAtPosition } from "../lib/url";
 import type { ThemeMode } from "../types";
 import { createEditorSearchPanel } from "./EditorSearchPanel";
 
@@ -91,7 +98,8 @@ export type EditorCommand =
   | "duplicateLine"
   | "moveLineUp"
   | "moveLineDown"
-  | "deleteLine";
+  | "deleteLine"
+  | FoldEditorCommand;
 
 export type EditorActions = {
   save: (force?: boolean) => Promise<boolean>;
@@ -136,6 +144,10 @@ const READ_ONLY_SAFE_COMMANDS = new Set<EditorCommand>([
   "selectAll",
   "find",
   "goToLine",
+  "fold",
+  "unfold",
+  "foldAll",
+  "unfoldAll",
 ]);
 
 function readOnlyExtensions(readOnly: boolean) {
@@ -153,6 +165,26 @@ function readOnlyExtensions(readOnly: boolean) {
         : [],
     ),
   ];
+}
+
+function externalUrlAtCursor(view: EditorView, cursor: number) {
+  const line = view.state.doc.lineAt(cursor);
+  return findExternalUrlAtPosition(line.text, cursor - line.from)?.url ?? null;
+}
+
+function externalUrlAtPointer(view: EditorView, event: MouseEvent) {
+  if (!event.ctrlKey && !event.metaKey) {
+    return null;
+  }
+  const cursor = view.posAtCoords({
+    x: event.clientX,
+    y: event.clientY,
+  });
+  return cursor === null ? null : externalUrlAtCursor(view, cursor);
+}
+
+function setExternalUrlPointer(view: EditorView, url: string | null) {
+  view.contentDOM.style.cursor = url ? "pointer" : "";
 }
 
 function minimalTextChange(current: string, next: string) {
@@ -484,6 +516,14 @@ function executeEditorCommand(view: EditorView, command: EditorCommand) {
       return moveLineDown(view);
     case "deleteLine":
       return deleteLine(view);
+    case "fold":
+      return foldCode(view);
+    case "unfold":
+      return unfoldCode(view);
+    case "foldAll":
+      return foldAll(view);
+    case "unfoldAll":
+      return unfoldAll(view);
   }
 }
 
@@ -799,6 +839,14 @@ function EditorPaneComponent(
         languageCompartment.current.of(languageExtension(name)),
         themeCompartment.current.of(themeExtensions(themeMode)),
         EditorView.domEventHandlers({
+          mousemove(event, view) {
+            setExternalUrlPointer(view, externalUrlAtPointer(view, event));
+            return false;
+          },
+          mouseleave(_event, view) {
+            setExternalUrlPointer(view, null);
+            return false;
+          },
           mousedown(event, view) {
             if (event.button !== 0) {
               return false;
@@ -807,6 +855,15 @@ function EditorPaneComponent(
               x: event.clientX,
               y: event.clientY,
             });
+            if (cursor !== null && (event.ctrlKey || event.metaKey)) {
+              const url = externalUrlAtCursor(view, cursor);
+              if (url) {
+                event.preventDefault();
+                setExternalUrlPointer(view, null);
+                void openExternalUrl(url);
+                return true;
+              }
+            }
             if (cursor !== null) {
               callbacksRef.current.onContentClick(
                 cursor,

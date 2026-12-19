@@ -40,6 +40,7 @@ import type { MarkdownPreviewHandle } from "./components/MarkdownPreview";
 import { ModalFocusLayer } from "./components/ModalFocusLayer";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TooltipLayer } from "./components/TooltipLayer";
+import { FOLD_PALETTE_COMMANDS } from "./lib/editorCommands";
 import { isMarkdownFile, languageLabel } from "./lib/languages";
 import { appText } from "./lib/i18n";
 import {
@@ -3571,6 +3572,19 @@ function App() {
           }
         },
       },
+      ...FOLD_PALETTE_COMMANDS.map(
+        ({ id, editorCommand, textKey, shortcut, keywords }) => ({
+          id,
+          category: "view" as const,
+          label: text[textKey],
+          shortcut,
+          keywords,
+          enabled: Boolean(activeTab) && effectivePreviewMode !== "previewOnly",
+          run: () => {
+            editorPaneRef.current?.runCommand(editorCommand);
+          },
+        }),
+      ),
       {
         id: "view.focusDivider",
         category: "view",

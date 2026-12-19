@@ -734,14 +734,20 @@ export async function listenForFileDrops(
 export async function openExternalUrl(url: string) {
   const normalizedUrl = normalizeExternalUrl(url, window.location.href);
   if (!normalizedUrl) {
-    return;
+    return false;
   }
 
-  if (!isTauriRuntime) {
-    window.open(normalizedUrl, "_blank", "noopener,noreferrer");
-    return;
-  }
+  try {
+    if (!isTauriRuntime) {
+      window.open(normalizedUrl, "_blank", "noopener,noreferrer");
+      return true;
+    }
 
-  const { openUrl } = await import("@tauri-apps/plugin-opener");
-  await openUrl(normalizedUrl);
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(normalizedUrl);
+    return true;
+  } catch (error) {
+    console.error("Could not open external URL", error);
+    return false;
+  }
 }

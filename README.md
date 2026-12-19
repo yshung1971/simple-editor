@@ -49,7 +49,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line                                                                                                                                            |
 | Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉                                        |
 | 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊                                                                   |
-| Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮                                                                                                                                                  |
+| Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮、Preview 外部連結                                                                                                                                |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                                                                                                                                                                  |
 | 預覽     | 三種 Markdown 模式（不預覽／原始檔＋預覽／僅預覽）、可調整 Editor／Preview 比例、點擊原文與預覽同步                                                                                                           |
 | 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單                                       |
@@ -466,6 +466,8 @@ Simple Editor 的選單、分頁、設定、確認對話框、Preview 與視窗�
 | 分頁重排                   | 分頁列聚焦時 `Ctrl+←`／`Ctrl+→`；`Ctrl+P` 清單開啟時 `Ctrl+↑`／`Ctrl+↓`；全域 `Ctrl+Shift+PageUp`／`Ctrl+Shift+PageDown`，瀏覽器 preview 也可用 `Ctrl+Alt+PageUp`／`Ctrl+Alt+PageDown` |
 | 循環焦點                   | `F6`／`Shift+F6`：上方工具列 → Editor → 分割線 → Preview                                                                                                                               |
 | 切換 Markdown preview mode | `Ctrl+Shift+M`                                                                                                                                                                         |
+| 摺疊／展開程式碼區塊       | 游標在區塊行：`Ctrl+Shift+[`／`Ctrl+Shift+]`；全部：`Ctrl+Alt+[`／`Ctrl+Alt+]`，也可從命令面板選取                                                                                   |
+| 開啟外部連結               | Preview 在連結上單擊；Editor 在 URL 上按 `Ctrl+Click`，支援 `http`／`https`／`mailto`                                                                                                  |
 | 分頁操作選單               | 分頁聚焦時按 `Shift+F10` 或 Context Menu 鍵                                                                                                                                            |
 | 重新命名目前分頁           | `F2`                                                                                                                                                                                   |
 | 從磁碟重新載入             | `F5`                                                                                                                                                                                   |
@@ -480,6 +482,7 @@ Simple Editor 的選單、分頁、設定、確認對話框、Preview 與視窗�
   左方向鍵返回，`Esc` 關閉並回到觸發位置。
 - 命令面板輸入搜尋字詞後，用上下方向鍵選取、`Enter` 執行、`Esc` 關閉；不可用的
   命令不會列出。
+- 命令面板的 View 類別包含 `Fold Current Block`、`Unfold Current Block`、`Fold All`、`Unfold All`（繁中：摺疊目前區塊、展開目前區塊、全部摺疊、全部展開），唯讀分頁也可使用。
 - 分頁列只有一個 Tab stop；在分頁列用左右方向鍵切換分頁，不會把焦點跳進編輯器。
 - 分頁列聚焦時，`Ctrl+←`／`Ctrl+→` 會移動目前分頁、保留焦點並自動捲動保持可見；Editor 內的相同按鍵仍是按字移動游標。
 - `Ctrl+P` 開啟分頁清單後，在搜尋框按 `Ctrl+↑`／`Ctrl+↓` 會移動目前分頁；焦點在清單項目時則移動該項目，兩處都會保留焦點。
@@ -556,7 +559,8 @@ not a fork of Zed or VS Code.
 - Single-instance left/right editor panes with Move to Other View and Clone to
   Other View; cloned views share live document edits while keeping independent
   cursors and scroll positions
-- GFM Markdown preview, sanitized HTML, and Mermaid diagrams
+- GFM Markdown preview, sanitized HTML, clickable external links, and Mermaid
+  diagrams
 - Markdown preview modes for editor only, split editor + preview, and preview
   only, with click synchronization in split view
 - Syntax highlighting for JavaScript/TypeScript, JSON, HTML/XML, CSS, Python,
@@ -666,6 +670,8 @@ The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.
 | Reorder tabs                    | `Ctrl+←` / `Ctrl+→` while a tab is focused; `Ctrl+↑` / `Ctrl+↓` in the `Ctrl+P` tab list; globally `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`, and browser preview can also use `Ctrl+Alt+PageUp` / `Ctrl+Alt+PageDown` |
 | Cycle focus                     | `F6` / `Shift+F6`: top toolbar → editor → split divider → preview                                                                                                                                                        |
 | Cycle Markdown preview mode     | `Ctrl+Shift+M`                                                                                                                                                                                                           |
+| Fold / unfold code block        | With the cursor on the block line: `Ctrl+Shift+[` / `Ctrl+Shift+]`; all blocks: `Ctrl+Alt+[` / `Ctrl+Alt+]`, or choose from the command palette                                                                    |
+| Open external links             | Click a link in Preview; `Ctrl+Click` a URL in Editor (`http`, `https`, or `mailto`)                                                                                                                                     |
 | Open tab actions                | `Shift+F10` or the Context Menu key while a tab is focused                                                                                                                                                               |
 | Rename / reload active tab      | `F2` / `F5`                                                                                                                                                                                                              |
 | Open / new / save / save as     | `Ctrl+O` / `Ctrl+N` / `Ctrl+S` / `Ctrl+Shift+S`                                                                                                                                                                          |
@@ -678,6 +684,8 @@ The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.
 Menus and the tab actions menu support arrow keys, `Home`/`End`, `Enter`, and
 `Escape`. The command palette filters as you type, navigates with the arrow
 keys, and runs the selected command with `Enter`. Disabled commands are omitted.
+The command palette includes Fold Current Block, Unfold Current Block, Fold
+All, and Unfold All under View; these also work on read-only tabs.
 A focused preview scrolls with standard navigation keys and returns to the
 editor with `Escape`. Modals trap Tab focus and restore focus when closed.
 Shortcuts are suppressed during IME composition, and Vim single-key commands

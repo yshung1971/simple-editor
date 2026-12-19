@@ -40,6 +40,10 @@ export type AppText = {
   moveTabLeft: string;
   moveTabRight: string;
   cyclePreviewMode: string;
+  foldCurrentBlock: string;
+  unfoldCurrentBlock: string;
+  foldAll: string;
+  unfoldAll: string;
   zoomIn: string;
   zoomOut: string;
   resetZoom: string;
@@ -166,6 +170,10 @@ const EN_TEXT: AppText = {
   moveTabLeft: "Move tab left",
   moveTabRight: "Move tab right",
   cyclePreviewMode: "Cycle Markdown preview mode",
+  foldCurrentBlock: "Fold Current Block",
+  unfoldCurrentBlock: "Unfold Current Block",
+  foldAll: "Fold All",
+  unfoldAll: "Unfold All",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   resetZoom: "Reset zoom",
@@ -296,6 +304,10 @@ const ZH_TW_TEXT: AppText = {
   moveTabLeft: "分頁向左移動",
   moveTabRight: "分頁向右移動",
   cyclePreviewMode: "切換 Markdown 預覽模式",
+  foldCurrentBlock: "摺疊目前區塊",
+  unfoldCurrentBlock: "展開目前區塊",
+  foldAll: "全部摺疊",
+  unfoldAll: "全部展開",
   zoomIn: "放大介面",
   zoomOut: "縮小介面",
   resetZoom: "重設縮放",
