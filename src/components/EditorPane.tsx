@@ -15,7 +15,6 @@ import {
 } from "@codemirror/commands";
 import {
   bracketMatching,
-  defaultHighlightStyle,
   foldGutter,
   foldKeymap,
   HighlightStyle,
@@ -37,7 +36,6 @@ import {
   EditorState,
   Transaction,
 } from "@codemirror/state";
-import { oneDark } from "@codemirror/theme-one-dark";
 import {
   EditorView,
   crosshairCursor,
@@ -73,7 +71,7 @@ import {
 } from "../lib/editorTabs";
 import { languageExtension } from "../lib/languages";
 import { searchMatchLines } from "../lib/search";
-import type { EditorTheme, ThemeMode } from "../types";
+import type { ThemeMode } from "../types";
 import { createEditorSearchPanel } from "./EditorSearchPanel";
 
 export type EditorPaneHandle = {
@@ -112,7 +110,6 @@ type EditorPaneProps = {
   value: string;
   name: string;
   themeMode: ThemeMode;
-  editorTheme: EditorTheme;
   wordWrap: boolean;
   tabSize: number;
   showLineNumbers: boolean;
@@ -589,8 +586,8 @@ function editorSurfaceTheme(isDark: boolean) {
         padding: "0 24px 0 14px",
       },
       ".cm-gutters": {
-        backgroundColor: "var(--editor-bg)",
-        color: "var(--text-faint)",
+        backgroundColor: "var(--gutter-bg, var(--editor-bg))",
+        color: "var(--gutter-text, var(--text-faint))",
         border: "none",
         paddingLeft: "10px",
       },
@@ -599,7 +596,7 @@ function editorSurfaceTheme(isDark: boolean) {
       },
       ".cm-activeLineGutter": {
         backgroundColor: "var(--active-line)",
-        color: "var(--text-secondary)",
+        color: "var(--gutter-active-text, var(--text-secondary))",
       },
       ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
         backgroundColor: "var(--selection)",
@@ -629,19 +626,8 @@ function editorSurfaceTheme(isDark: boolean) {
   );
 }
 
-function themeExtensions(themeMode: ThemeMode, editorTheme: EditorTheme) {
+function themeExtensions(themeMode: ThemeMode) {
   const isDark = themeMode === "dark";
-  if (editorTheme === "default") {
-    return isDark
-      ? [oneDark, editorSurfaceTheme(true)]
-      : [
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-          editorSurfaceTheme(false),
-        ];
-  }
-  if (editorTheme === "one" && isDark) {
-    return [oneDark, editorSurfaceTheme(true)];
-  }
   return [
     syntaxHighlighting(presetHighlightStyle, { fallback: true }),
     editorSurfaceTheme(isDark),
@@ -653,7 +639,6 @@ function EditorPaneComponent(
     value,
     name,
     themeMode,
-    editorTheme,
     wordWrap,
     tabSize,
     showLineNumbers,
@@ -812,7 +797,7 @@ function EditorPaneComponent(
           wordWrap ? EditorView.lineWrapping : [],
         ]),
         languageCompartment.current.of(languageExtension(name)),
-        themeCompartment.current.of(themeExtensions(themeMode, editorTheme)),
+        themeCompartment.current.of(themeExtensions(themeMode)),
         EditorView.domEventHandlers({
           mousedown(event, view) {
             if (event.button !== 0) {
@@ -977,11 +962,9 @@ function EditorPaneComponent(
       return;
     }
     view.dispatch({
-      effects: themeCompartment.current.reconfigure(
-        themeExtensions(themeMode, editorTheme),
-      ),
+      effects: themeCompartment.current.reconfigure(themeExtensions(themeMode)),
     });
-  }, [editorTheme, themeMode]);
+  }, [themeMode]);
 
   useEffect(() => {
     const view = viewRef.current;

@@ -42,42 +42,42 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 
 ### 主要功能
 
-| 類別     | 功能                                                               |
-| -------- | ------------------------------------------------------------------ |
-| 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排；單一 instance 支援左右 editor pane，分頁可移至另一 pane 或 Clone（同一文件雙向即時同步） |
-| 搜尋     | 底部單列 Find／Replace、大小寫／全字／Regex、匹配數量與上下導覽、Go to Line、可搜尋的分頁清單 |
-| 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line |
-| Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉 |
-| 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊 |
-| Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮       |
-| 圖表     | Mermaid 圖表、自動配色與縮放                                       |
-| 預覽     | 三種 Markdown 模式（不預覽／原始檔＋預覽／僅預覽）、可調整 Editor／Preview 比例、點擊原文與預覽同步 |
-| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單 |
-| 鍵盤操作 | `F10` 選單、`F1`／`Ctrl+Shift+P` 命令面板、`Ctrl+P` 分頁搜尋、`F6` 焦點循環、方向鍵分頁與選單導覽、對話框焦點圈限與關閉後還焦 |
-| 外觀     | Light／dark theme、行號、Word Wrap、UI zoom                        |
-| 工作恢復 | Hot exit 恢復分頁、內容、左右 pane、Clone、游標與捲動位置；所有視窗仍共用單一全域 snapshot |
-| 外部變更 | 回到視窗或切換分頁時自動檢查磁碟上的檔案變更，也可使用 `F5` 或右鍵選單重新載入 |
+| 類別     | 功能                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排；單一 instance 支援左右 editor pane，分頁可移至另一 pane 或 Clone（同一文件雙向即時同步）                  |
+| 搜尋     | 底部單列 Find／Replace、大小寫／全字／Regex、匹配數量與上下導覽、Go to Line、可搜尋的分頁清單                                                                                                                 |
+| 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line                                                                                                                                            |
+| Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉                                        |
+| 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊                                                                   |
+| Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮                                                                                                                                                  |
+| 圖表     | Mermaid 圖表、自動配色與縮放                                                                                                                                                                                  |
+| 預覽     | 三種 Markdown 模式（不預覽／原始檔＋預覽／僅預覽）、可調整 Editor／Preview 比例、點擊原文與預覽同步                                                                                                           |
+| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單                                       |
+| 鍵盤操作 | `F10` 選單、`F1`／`Ctrl+Shift+P` 命令面板、`Ctrl+P` 分頁搜尋、`F6` 焦點循環、方向鍵分頁與選單導覽、對話框焦點圈限與關閉後還焦                                                                                 |
+| 外觀     | 六套內建完整配色（Nordic Slate、Warm Espresso、Solarized Paper、One、GitHub、Nord；各含 Light／Dark）、可從 `settings.json` 新增 custom color theme、可獨立的 Markdown Default／Zed、行號、Word Wrap、UI zoom |
+| 工作恢復 | Hot exit 恢復分頁、內容、左右 pane、Clone、游標與捲動位置；所有視窗仍共用單一全域 snapshot                                                                                                                    |
+| 外部變更 | 回到視窗或切換分頁時自動檢查磁碟上的檔案變更，也可使用 `F5` 或右鍵選單重新載入                                                                                                                                |
 
 ### 支援的檔案格式
 
-| 語言／格式 | 副檔名 |
-| --- | --- |
-| Markdown | `.md`、`.markdown` |
-| JavaScript／JSX | `.js`、`.jsx` |
-| TypeScript／TSX | `.ts`、`.tsx` |
-| JSON | `.json` |
-| INI／Rainmeter | `.ini`、`.inc`；支援 `[Section]` 摺疊 |
-| HTML／XML | `.html`、`.htm`、`.xml` |
-| CSS | `.css` |
-| Python | `.py` |
-| Rust | `.rs` |
-| C／C header | `.c`、`.h` |
-| C++／C++ header | `.cpp`、`.cxx`、`.cc`、`.hpp` |
-| YAML | `.yaml`、`.yml` |
-| SQL | `.sql` |
-| Shell／Bash／Zsh | `.sh`、`.bash`、`.zsh` |
-| PowerShell | `.ps1` |
-| Plain Text | `.txt`、`.log`；其他文字檔以純文字開啟 |
+| 語言／格式       | 副檔名                                 |
+| ---------------- | -------------------------------------- |
+| Markdown         | `.md`、`.markdown`                     |
+| JavaScript／JSX  | `.js`、`.jsx`                          |
+| TypeScript／TSX  | `.ts`、`.tsx`                          |
+| JSON             | `.json`                                |
+| INI／Rainmeter   | `.ini`、`.inc`；支援 `[Section]` 摺疊  |
+| HTML／XML        | `.html`、`.htm`、`.xml`                |
+| CSS              | `.css`                                 |
+| Python           | `.py`                                  |
+| Rust             | `.rs`                                  |
+| C／C header      | `.c`、`.h`                             |
+| C++／C++ header  | `.cpp`、`.cxx`、`.cc`、`.hpp`          |
+| YAML             | `.yaml`、`.yml`                        |
+| SQL              | `.sql`                                 |
+| Shell／Bash／Zsh | `.sh`、`.bash`、`.zsh`                 |
+| PowerShell       | `.ps1`                                 |
+| Plain Text       | `.txt`、`.log`；其他文字檔以純文字開啟 |
 
 ### 下載現成版本
 
@@ -300,18 +300,45 @@ C:\Users\<你的帳號>\AppData\Roaming\com.yshung.simpleeditor\settings.json
 dialog 開啟；按下 **Save changes** 則儲存後關閉。大多數 UI 設定會立即套用。
 GUI 提供一般、編輯器、預覽與行為四個分類。
 
-#### 完整預設內容
+#### 設定檔示例
+
+`colorThemes` 與 `previewThemes` 完整保存在 `settings.json`；內建 theme 未填的色值
+會由 [`src/config/theme-defaults.json`](src/config/theme-defaults.json) 補齊。
+`colorThemes` 也可新增自訂 key：`name` 是 General 下拉選單顯示名稱，`base` 可繼承
+任一內建或另一個 custom theme，再以 `dark`／`light` 逐色覆寫。下列為儲存前的精簡
+示例；第一次儲存後會展開完整色表，且 custom 的 `base` 不再保存。
+General 下拉中的 custom theme 右側有 X；按下會先顯示確認，確認後才從目前的設定
+draft 移除，按 **Apply** 或 **Save changes** 才會寫入 `settings.json`。六個內建
+theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Slate（`nordic`）。
 
 ```json
 {
-  "version": 9,
+  "version": 11,
   "uiLanguage": "zh-TW",
   "themeMode": "dark",
+  "themePalette": "customnight",
+  "colorThemes": {
+    "nordic": {
+      "dark": { "accent": "#88c0d0" },
+      "light": { "accent": "#5e81ac" }
+    },
+    "customnight": {
+      "name": "Custom Night",
+      "base": "nordic",
+      "dark": { "accent": "#ff00aa" },
+      "light": { "accent": "#aa00ff" }
+    }
+  },
+  "previewThemes": {
+    "zed": {
+      "dark": { "editorBg": "#282c33" },
+      "light": { "editorBg": "#fafafa" }
+    }
+  },
   "previewMode": "split",
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
-    "theme": "default",
     "fontFamily": "Cascadia Code",
     "fontSize": 14.5,
     "lineHeight": 1.65,
@@ -344,48 +371,50 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
 
 #### Root Settings
 
-| 欄位             | Available values    | 預設         | 說明                                         |
-| ---------------- | ------------------- | ------------ | -------------------------------------------- |
-| `version`        | `9`                 | `9`          | Settings schema 版本；舊值會正規化為 `9`     |
-| `uiLanguage`     | `"en"`、`"zh-TW"`   | `"en"`       | English／繁體中文 UI                         |
-| `themeMode`      | `"light"`、`"dark"` | 首次跟隨系統 | Light／dark theme                            |
-| `previewMode`    | `"off"`、`"split"`、`"previewOnly"` | `"split"` | Markdown 預覽模式：不預覽、原始檔＋預覽、僅預覽；工具列預覽按鈕會依序切換 |
-| `splitPercent`   | `0.25`–`0.75`       | `0.5`        | Editor 在 workspace 所佔比例                 |
-| `zoomLevel`      | `0.5`–`2.0`         | `1.0`        | 整個 UI 的縮放；`2.0` 代表 200%              |
+| 欄位            | Available values                                           | 預設                  | 說明                                                                        |
+| --------------- | ---------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------- |
+| `version`       | `11`                                                       | `11`                  | Settings schema 版本；舊值會正規化為 `11`                                   |
+| `uiLanguage`    | `"en"`、`"zh-TW"`                                          | `"en"`                | English／繁體中文 UI                                                        |
+| `themeMode`     | `"light"`、`"dark"`                                        | 首次跟隨系統          | Light／dark theme                                                           |
+| `themePalette`  | `colorThemes` 中的任一 key（六個內建＋自訂 key）           | `"nordic"`            | General 的配色主題；搭配 `themeMode` 切換該 theme 的 Light／Dark            |
+| `colorThemes`   | 內建／自訂 key × `name`、選填 `base`、`dark`／`light` 色表 | `theme-defaults.json` | 完整視窗配色；custom 可繼承內建或另一 custom theme，並即時轉成 CSS 變數     |
+| `previewThemes` | `default`／`zed` × `dark`／`light` 色表                    | `theme-defaults.json` | Markdown viewer 專用配色；與 `themePalette` 獨立，可分別編輯 Default 與 Zed |
+| `previewMode`   | `"off"`、`"split"`、`"previewOnly"`                        | `"split"`             | Markdown 預覽模式：不預覽、原始檔＋預覽、僅預覽；工具列預覽按鈕會依序切換   |
+| `splitPercent`  | `0.25`–`0.75`                                              | `0.5`                 | Editor 在 workspace 所佔比例                                                |
+| `zoomLevel`     | `0.5`–`2.0`                                                | `1.0`                 | 整個 UI 縮放；`2.0` 代表 200%                                               |
 
 #### Editor Settings
 
-| 欄位                 | Available values     | 預設              | 說明                         |
-| -------------------- | -------------------- | ----------------- | ---------------------------- |
-| `editor.theme`       | `"default"`、`"one"`、`"github"`、`"nord"` | `"default"` | Editor 配色 family；每個 family 都有 light／dark 版本，由整體 `themeMode` 同步選擇；可在 GUI Settings 的 Editor 分頁下拉選單設定 |
-| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code"` | Editor 字型或字型堆疊        |
-| `editor.fontSize`    | `10`–`32`            | `14.5`            | Editor 字級，單位為 CSS px   |
-| `editor.lineHeight`  | `1.1`–`2.4`          | `1.65`            | 無單位行高倍率               |
-| `editor.tabSize`     | 整數 `1`–`8`         | `2`               | Tab 顯示寬度；小數會四捨五入 |
-| `editor.wordWrap`    | `true`、`false`      | `false`           | 自動換行                     |
-| `editor.lineNumbers` | `true`、`false`      | `true`            | 顯示行號                     |
+| 欄位                 | Available values     | 預設              | 說明                                                                                                          |
+| -------------------- | -------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code"` | Editor 字型或字型堆疊                                                                                         |
+| `editor.fontSize`    | `10`–`32`            | `14.5`            | Editor 字級，單位為 CSS px                                                                                    |
+| `editor.lineHeight`  | `1.1`–`2.4`          | `1.65`            | 無單位行高倍率                                                                                                |
+| `editor.tabSize`     | 整數 `1`–`8`         | `2`               | Tab 顯示寬度；小數會四捨五入                                                                                  |
+| `editor.wordWrap`    | `true`、`false`      | `false`           | 自動換行                                                                                                      |
+| `editor.lineNumbers` | `true`、`false`      | `true`            | 顯示行號                                                                                                      |
 | `editor.vimMode`     | `true`、`false`      | `false`           | 啟用 CodeMirror Vim 按鍵、模式狀態列與 simple-editor 檔案／分頁 Ex 指令；可在 GUI Settings 的 Editor 分頁開關 |
 
 #### Preview Settings
 
-| 欄位                    | Available values     | 預設                        | 說明                         |
-| ----------------------- | -------------------- | --------------------------- | ---------------------------- |
-| `preview.theme`         | `"default"`、`"zed"` | `"default"`                 | Markdown preview 配色；`"zed"` 只套用 Zed 風格於 preview，可在 GUI Settings 的 Preview 分頁下拉選單設定 |
-| `preview.fontFamily`    | CSS font-family 字串 | `"Charter, Georgia, serif"` | Markdown preview 字型        |
-| `preview.fontSize`      | `10`–`32`            | `16`                        | 一般 preview 字級            |
-| `preview.maxWidth`      | `420`–`1600`         | `780`                       | Markdown 內容最大寬度        |
-| `preview.tableFontSize` | `10`–`32`            | `14`                        | Markdown 表格字級            |
-| `preview.codeFontSize`  | `10`–`32`            | `14.4`                      | Inline code／code block 字級 |
-| `preview.badgeHeight`   | `16`–`64`            | `22`                        | shields.io badge 高度        |
+| 欄位                    | Available values     | 預設                        | 說明                                                                                                             |
+| ----------------------- | -------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `preview.theme`         | `"default"`、`"zed"` | `"default"`                 | Markdown viewer 專用配色；兩者都只套用於 preview，且不受 General Color theme 影響；色值可從 `previewThemes` 自訂 |
+| `preview.fontFamily`    | CSS font-family 字串 | `"Charter, Georgia, serif"` | Markdown preview 字型                                                                                            |
+| `preview.fontSize`      | `10`–`32`            | `16`                        | 一般 preview 字級                                                                                                |
+| `preview.maxWidth`      | `420`–`1600`         | `780`                       | Markdown 內容最大寬度                                                                                            |
+| `preview.tableFontSize` | `10`–`32`            | `14`                        | Markdown 表格字級                                                                                                |
+| `preview.codeFontSize`  | `10`–`32`            | `14.4`                      | Inline code／code block 字級                                                                                     |
+| `preview.badgeHeight`   | `16`–`64`            | `22`                        | shields.io badge 高度                                                                                            |
 
 #### Behavior Settings
 
-| 欄位                          | Available values      | 預設      | 說明                                                      |
-| ----------------------------- | --------------------- | --------- | --------------------------------------------------------- |
+| 欄位                          | Available values      | 預設      | 說明                                                            |
+| ----------------------------- | --------------------- | --------- | --------------------------------------------------------------- |
 | `behavior.restoreUnsavedTabs` | `true`、`false`       | `true`    | 啟用 hot exit，恢復分頁、內容、左右 pane、Clone、游標與捲動位置 |
-| `behavior.confirmOnClose`     | `true`、`false`       | `true`    | 關閉未儲存「分頁」時顯示確認；關閉整個視窗仍使用 hot exit |
-| `behavior.instanceMode`       | `"single"`、`"multi"` | `"multi"` | `single` 重用既有視窗；`multi` 允許獨立 process／window   |
-| `behavior.recentFilesLimit`   | 整數 `3`–`10`         | `5`       | File → Recently Opened 顯示的檔案數量                     |
+| `behavior.confirmOnClose`     | `true`、`false`       | `true`    | 關閉未儲存「分頁」時顯示確認；關閉整個視窗仍使用 hot exit       |
+| `behavior.instanceMode`       | `"single"`、`"multi"` | `"multi"` | `single` 重用既有視窗；`multi` 允許獨立 process／window         |
+| `behavior.recentFilesLimit`   | 整數 `3`–`10`         | `5`       | File → Recently Opened 顯示的檔案數量                           |
 
 `instanceMode` 會在 Tauri 啟動時讀取。切換前請完全結束所有 Simple Editor
 process。
@@ -410,8 +439,14 @@ session，不會寫入 `settings.json`。
 - 超出範圍的數字會 clamp 到最小或最大值。
 - `tabSize`、`window.width`、`window.height` 會四捨五入為整數。
 - Font-family 會 trim，最長保留 240 字元。
+- `colorThemes` 的 custom key 必須以 Unicode 字母或數字開頭，後續只允許字母、數字、
+  `_`、`-`，最長 48 字元；`__proto__`、`prototype`、`constructor` 會被忽略。
+- Custom theme 的 `name` 會 trim，最長 60 字元；省略或空白時使用 key。
+- Custom theme 的 `base` 可指向內建或另一個 custom theme；未知 base、self-base 與
+  循環繼承會回退到 `nordic`。儲存後 `base` 不保留，色表會展開。
+- `themePalette` 指向不存在的 theme 時回退到 `nordic`。
 - 未知欄位會在下次儲存時被忽略。
-- `version` 會一律寫回 `8`。
+- `version` 會一律寫回 `11`。
 - 舊版 `previewVisible` 會遷移：`true` → `"split"`、`false` → `"off"`。
 
 更完整的英文版本請見 [docs/SETTINGS.md](docs/SETTINGS.md)。
@@ -421,25 +456,25 @@ session，不會寫入 `settings.json`。
 Simple Editor 的選單、分頁、設定、確認對話框、Preview 與視窗按鈕都能用鍵盤
 操作；常用動作可直接按快捷鍵，其他命令可從命令面板尋找。
 
-| 功能 | 快捷鍵 |
-| --- | --- |
-| 開啟應用程式選單 | `F10` |
-| 命令面板 | `F1` 或 `Ctrl+Shift+P` |
-| 搜尋並切換已開啟分頁 | `Ctrl+P` |
-| 下一個／上一個分頁 | `Ctrl+PageDown`／`Ctrl+PageUp`，桌面版也支援 `Ctrl+Tab`／`Ctrl+Shift+Tab`；瀏覽器 preview 可用 `Alt+PageDown`／`Alt+PageUp` |
-| 直接選第 N 個分頁 | `Alt+1` 至 `Alt+8`；`Alt+9` 選最後一個 |
-| 分頁重排 | 分頁列聚焦時 `Ctrl+←`／`Ctrl+→`；`Ctrl+P` 清單開啟時 `Ctrl+↑`／`Ctrl+↓`；全域 `Ctrl+Shift+PageUp`／`Ctrl+Shift+PageDown`，瀏覽器 preview 也可用 `Ctrl+Alt+PageUp`／`Ctrl+Alt+PageDown` |
-| 循環焦點 | `F6`／`Shift+F6`：上方工具列 → Editor → 分割線 → Preview |
-| 切換 Markdown preview mode | `Ctrl+Shift+M` |
-| 分頁操作選單 | 分頁聚焦時按 `Shift+F10` 或 Context Menu 鍵 |
-| 重新命名目前分頁 | `F2` |
-| 從磁碟重新載入 | `F5` |
-| 開檔／新檔／儲存／另存新檔 | `Ctrl+O`／`Ctrl+N`／`Ctrl+S`／`Ctrl+Shift+S` |
-| 關閉目前分頁 | `Ctrl+W` |
-| 開啟 Settings | `Ctrl+,` |
-| 切換行號／Word Wrap | `Ctrl+Shift+L`／`Alt+Z` |
-| 放大／縮小／重設縮放 | `Ctrl+=`／`Ctrl+-`／`Ctrl+0` |
-| 開啟視窗系統選單 | `Alt+Space`，或從命令面板選「開啟視窗選單」 |
+| 功能                       | 快捷鍵                                                                                                                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 開啟應用程式選單           | `F10`                                                                                                                                                                                  |
+| 命令面板                   | `F1` 或 `Ctrl+Shift+P`                                                                                                                                                                 |
+| 搜尋並切換已開啟分頁       | `Ctrl+P`                                                                                                                                                                               |
+| 下一個／上一個分頁         | `Ctrl+PageDown`／`Ctrl+PageUp`，桌面版也支援 `Ctrl+Tab`／`Ctrl+Shift+Tab`；瀏覽器 preview 可用 `Alt+PageDown`／`Alt+PageUp`                                                            |
+| 直接選第 N 個分頁          | `Alt+1` 至 `Alt+8`；`Alt+9` 選最後一個                                                                                                                                                 |
+| 分頁重排                   | 分頁列聚焦時 `Ctrl+←`／`Ctrl+→`；`Ctrl+P` 清單開啟時 `Ctrl+↑`／`Ctrl+↓`；全域 `Ctrl+Shift+PageUp`／`Ctrl+Shift+PageDown`，瀏覽器 preview 也可用 `Ctrl+Alt+PageUp`／`Ctrl+Alt+PageDown` |
+| 循環焦點                   | `F6`／`Shift+F6`：上方工具列 → Editor → 分割線 → Preview                                                                                                                               |
+| 切換 Markdown preview mode | `Ctrl+Shift+M`                                                                                                                                                                         |
+| 分頁操作選單               | 分頁聚焦時按 `Shift+F10` 或 Context Menu 鍵                                                                                                                                            |
+| 重新命名目前分頁           | `F2`                                                                                                                                                                                   |
+| 從磁碟重新載入             | `F5`                                                                                                                                                                                   |
+| 開檔／新檔／儲存／另存新檔 | `Ctrl+O`／`Ctrl+N`／`Ctrl+S`／`Ctrl+Shift+S`                                                                                                                                           |
+| 關閉目前分頁               | `Ctrl+W`                                                                                                                                                                               |
+| 開啟 Settings              | `Ctrl+,`                                                                                                                                                                               |
+| 切換行號／Word Wrap        | `Ctrl+Shift+L`／`Alt+Z`                                                                                                                                                                |
+| 放大／縮小／重設縮放       | `Ctrl+=`／`Ctrl+-`／`Ctrl+0`                                                                                                                                                           |
+| 開啟視窗系統選單           | `Alt+Space`，或從命令面板選「開啟視窗選單」                                                                                                                                            |
 
 - 選單與分頁操作選單支援方向鍵、`Home`／`End`、`Enter`；右方向鍵進入子選單，
   左方向鍵返回，`Esc` 關閉並回到觸發位置。
@@ -533,7 +568,11 @@ not a fork of Zed or VS Code.
 - Full keyboard navigation with `F10` menus, `F1`/`Ctrl+Shift+P` command
   palette, `Ctrl+P` tab search, `F6` focus cycling, arrow-key menus and tabs,
   trapped modal focus, and reliable focus restoration
-- Light/dark themes, configurable line numbers, word wrap, and UI zoom
+- Six built-in full-window color themes with light/dark variants plus
+  JSON-defined custom themes that can inherit a built-in or another custom
+  theme and override tokens,
+  independent Default/Zed Markdown preview palettes, configurable line numbers,
+  word wrap, and UI zoom
 - External-change detection when returning to the window or switching tabs,
   plus `F5` and context-menu reload
 - Native open-file, drag-and-drop, Open With, command-line integration, Windows
@@ -543,24 +582,24 @@ not a fork of Zed or VS Code.
 
 ### Supported Formats
 
-| Language / format | Extensions |
-| --- | --- |
-| Markdown | `.md`, `.markdown` |
-| JavaScript / JSX | `.js`, `.jsx` |
-| TypeScript / TSX | `.ts`, `.tsx` |
-| JSON | `.json` |
-| INI / Rainmeter | `.ini`, `.inc`; foldable `[Section]` blocks |
-| HTML / XML | `.html`, `.htm`, `.xml` |
-| CSS | `.css` |
-| Python | `.py` |
-| Rust | `.rs` |
-| C / C header | `.c`, `.h` |
-| C++ / C++ header | `.cpp`, `.cxx`, `.cc`, `.hpp` |
-| YAML | `.yaml`, `.yml` |
-| SQL | `.sql` |
-| Shell / Bash / Zsh | `.sh`, `.bash`, `.zsh` |
-| PowerShell | `.ps1` |
-| Plain Text | `.txt`, `.log`; other text files open as plain text |
+| Language / format  | Extensions                                          |
+| ------------------ | --------------------------------------------------- |
+| Markdown           | `.md`, `.markdown`                                  |
+| JavaScript / JSX   | `.js`, `.jsx`                                       |
+| TypeScript / TSX   | `.ts`, `.tsx`                                       |
+| JSON               | `.json`                                             |
+| INI / Rainmeter    | `.ini`, `.inc`; foldable `[Section]` blocks         |
+| HTML / XML         | `.html`, `.htm`, `.xml`                             |
+| CSS                | `.css`                                              |
+| Python             | `.py`                                               |
+| Rust               | `.rs`                                               |
+| C / C header       | `.c`, `.h`                                          |
+| C++ / C++ header   | `.cpp`, `.cxx`, `.cc`, `.hpp`                       |
+| YAML               | `.yaml`, `.yml`                                     |
+| SQL                | `.sql`                                              |
+| Shell / Bash / Zsh | `.sh`, `.bash`, `.zsh`                              |
+| PowerShell         | `.ps1`                                              |
+| Plain Text         | `.txt`, `.log`; other text files open as plain text |
 
 ### Download
 
@@ -617,24 +656,24 @@ The complete English reference is available in [docs/SETTINGS.md](docs/SETTINGS.
 
 ### Keyboard Navigation
 
-| Action | Shortcut |
-| --- | --- |
-| Open application menu | `F10` |
-| Command palette | `F1` or `Ctrl+Shift+P` |
-| Search and switch open tabs | `Ctrl+P` |
-| Next / previous tab | `Ctrl+PageDown` / `Ctrl+PageUp`; desktop also supports `Ctrl+Tab` / `Ctrl+Shift+Tab`; browser preview can use `Alt+PageDown` / `Alt+PageUp` |
-| Select tab by position | `Alt+1` through `Alt+8`; `Alt+9` selects the last tab |
-| Reorder tabs | `Ctrl+←` / `Ctrl+→` while a tab is focused; `Ctrl+↑` / `Ctrl+↓` in the `Ctrl+P` tab list; globally `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`, and browser preview can also use `Ctrl+Alt+PageUp` / `Ctrl+Alt+PageDown` |
-| Cycle focus | `F6` / `Shift+F6`: top toolbar → editor → split divider → preview |
-| Cycle Markdown preview mode | `Ctrl+Shift+M` |
-| Open tab actions | `Shift+F10` or the Context Menu key while a tab is focused |
-| Rename / reload active tab | `F2` / `F5` |
-| Open / new / save / save as | `Ctrl+O` / `Ctrl+N` / `Ctrl+S` / `Ctrl+Shift+S` |
-| Close active tab | `Ctrl+W` |
-| Open Settings | `Ctrl+,` |
-| Toggle line numbers / word wrap | `Ctrl+Shift+L` / `Alt+Z` |
-| Zoom in / out / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
-| Open window menu | `Alt+Space`, or **Open window menu** in the command palette |
+| Action                          | Shortcut                                                                                                                                                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Open application menu           | `F10`                                                                                                                                                                                                                    |
+| Command palette                 | `F1` or `Ctrl+Shift+P`                                                                                                                                                                                                   |
+| Search and switch open tabs     | `Ctrl+P`                                                                                                                                                                                                                 |
+| Next / previous tab             | `Ctrl+PageDown` / `Ctrl+PageUp`; desktop also supports `Ctrl+Tab` / `Ctrl+Shift+Tab`; browser preview can use `Alt+PageDown` / `Alt+PageUp`                                                                              |
+| Select tab by position          | `Alt+1` through `Alt+8`; `Alt+9` selects the last tab                                                                                                                                                                    |
+| Reorder tabs                    | `Ctrl+←` / `Ctrl+→` while a tab is focused; `Ctrl+↑` / `Ctrl+↓` in the `Ctrl+P` tab list; globally `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`, and browser preview can also use `Ctrl+Alt+PageUp` / `Ctrl+Alt+PageDown` |
+| Cycle focus                     | `F6` / `Shift+F6`: top toolbar → editor → split divider → preview                                                                                                                                                        |
+| Cycle Markdown preview mode     | `Ctrl+Shift+M`                                                                                                                                                                                                           |
+| Open tab actions                | `Shift+F10` or the Context Menu key while a tab is focused                                                                                                                                                               |
+| Rename / reload active tab      | `F2` / `F5`                                                                                                                                                                                                              |
+| Open / new / save / save as     | `Ctrl+O` / `Ctrl+N` / `Ctrl+S` / `Ctrl+Shift+S`                                                                                                                                                                          |
+| Close active tab                | `Ctrl+W`                                                                                                                                                                                                                 |
+| Open Settings                   | `Ctrl+,`                                                                                                                                                                                                                 |
+| Toggle line numbers / word wrap | `Ctrl+Shift+L` / `Alt+Z`                                                                                                                                                                                                 |
+| Zoom in / out / reset           | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`                                                                                                                                                                                           |
+| Open window menu                | `Alt+Space`, or **Open window menu** in the command palette                                                                                                                                                              |
 
 Menus and the tab actions menu support arrow keys, `Home`/`End`, `Enter`, and
 `Escape`. The command palette filters as you type, navigates with the arrow

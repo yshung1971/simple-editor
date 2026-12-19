@@ -127,6 +127,11 @@ import {
   serializeUserSettings,
 } from "./lib/settings";
 import { createWorkspaceSnapshot } from "./lib/workspace";
+import {
+  cloneColorThemes,
+  clonePreviewThemes,
+  themeCssVariables,
+} from "./lib/themes";
 import type {
   BehaviorSettings,
   EditorPaneState,
@@ -134,6 +139,7 @@ import type {
   EditorTab,
   PreviewMode,
   PreviewSettings,
+  ThemePalette,
   ThemeMode,
   UiLanguage,
   UserSettings,
@@ -202,6 +208,11 @@ function App() {
   const [recentPaths, setRecentPaths] = useState<string[]>([]);
   const [vimModeLabel, setVimModeLabel] = useState("NORMAL");
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
+  const [themePalette, setThemePalette] = useState<ThemePalette>("nordic");
+  const [colorThemes, setColorThemes] = useState(() => cloneColorThemes());
+  const [previewThemes, setPreviewThemes] = useState(() =>
+    clonePreviewThemes(),
+  );
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>("en");
   const [previewMode, setPreviewMode] =
     useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
@@ -452,9 +463,12 @@ function App() {
   const text = appText(uiLanguage);
   const currentSettings = useMemo<UserSettings>(
     () => ({
-      version: 9,
+      version: 11,
       uiLanguage,
       themeMode,
+      themePalette,
+      colorThemes,
+      previewThemes,
       previewMode,
       splitPercent,
       zoomLevel,
@@ -465,11 +479,14 @@ function App() {
     }),
     [
       behaviorSettings,
+      colorThemes,
       editorSettings,
       previewMode,
       previewSettings,
+      previewThemes,
       splitPercent,
       themeMode,
+      themePalette,
       uiLanguage,
       windowSettings,
       zoomLevel,
@@ -477,6 +494,14 @@ function App() {
   );
   const currentSettingsRef = useRef(currentSettings);
   currentSettingsRef.current = currentSettings;
+  const colorThemeStyle = useMemo(
+    () => themeCssVariables(colorThemes[themePalette][themeMode]),
+    [colorThemes, themeMode, themePalette],
+  );
+  const previewThemeStyle = useMemo(
+    () => themeCssVariables(previewThemes[previewSettings.theme][themeMode]),
+    [previewSettings.theme, previewThemes, themeMode],
+  );
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);
@@ -801,6 +826,9 @@ function App() {
         ]),
       );
       setThemeMode(effectiveSettings.themeMode);
+      setThemePalette(effectiveSettings.themePalette);
+      setColorThemes(effectiveSettings.colorThemes);
+      setPreviewThemes(effectiveSettings.previewThemes);
       setUiLanguage(effectiveSettings.uiLanguage);
       setPreviewMode(effectiveSettings.previewMode);
       setSplitPercent(normalizeSplit(effectiveSettings.splitPercent));
@@ -856,7 +884,8 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
-  }, [themeMode]);
+    document.documentElement.dataset.themePalette = themePalette;
+  }, [themeMode, themePalette]);
 
   useEffect(() => {
     const suppressWindowChromeContextMenu = (event: MouseEvent) => {
@@ -1669,6 +1698,9 @@ function App() {
     (settings: UserSettings) => {
       setUiLanguage(settings.uiLanguage);
       setThemeMode(settings.themeMode);
+      setThemePalette(settings.themePalette);
+      setColorThemes(settings.colorThemes);
+      setPreviewThemes(settings.previewThemes);
       setPreviewMode(settings.previewMode);
       setSplitPercent(normalizeSplit(settings.splitPercent));
       setZoomLevel(normalizeZoom(settings.zoomLevel));
@@ -4436,7 +4468,6 @@ function App() {
                 <section
                   className="editor-pane"
                   data-pane-id={pane.id}
-                  data-editor-theme={editorSettings.theme}
                   aria-label={
                     panes.length > 1 ? `${text.editor} ${pane.id}` : text.editor
                   }
@@ -4449,7 +4480,6 @@ function App() {
                     value={paneDocument.content}
                     name={paneDocument.name}
                     themeMode={themeMode}
-                    editorTheme={editorSettings.theme}
                     wordWrap={editorSettings.wordWrap}
                     tabSize={editorSettings.tabSize}
                     showLineNumbers={editorSettings.lineNumbers}
@@ -4571,6 +4601,7 @@ function App() {
                 <section
                   className="preview-pane"
                   aria-label={text.preview}
+                  style={previewThemeStyle as CSSProperties}
                   onContextMenu={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -4695,9 +4726,11 @@ function App() {
   return (
     <div
       className={`app-shell ${draggedTabId ? "is-tab-dragging" : ""}`}
+      data-theme-palette={themePalette}
       data-preview-theme={previewSettings.theme}
       style={
         {
+          ...colorThemeStyle,
           "--editor-font-family": editorSettings.fontFamily,
           "--editor-font-size": `${editorSettings.fontSize}px`,
           "--editor-line-height": String(editorSettings.lineHeight),

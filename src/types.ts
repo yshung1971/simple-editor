@@ -1,9 +1,41 @@
 export type ThemeMode = "light" | "dark";
+export type ThemePalette = string;
 export type UiLanguage = "en" | "zh-TW";
 export type InstanceMode = "single" | "multi";
 export type PreviewMode = "off" | "split" | "previewOnly";
 export type PreviewTheme = "default" | "zed";
-export type EditorTheme = "default" | "one" | "github" | "nord";
+
+export type ThemeColors = {
+  tabbarBg: string;
+  tabActiveBg: string;
+  tabInactiveText: string;
+  accent: string;
+  editorBg: string;
+  gutterBg: string;
+  gutterText: string;
+  gutterActiveText: string;
+  activeLine: string;
+  textMain: string;
+  cursor: string;
+  statusbarBg: string;
+  statusbarText: string;
+  readonly: string;
+  dirty: string;
+  locked: string;
+  borderColor: string;
+};
+
+export type ThemeVariants = {
+  light: ThemeColors;
+  dark: ThemeColors;
+};
+
+export type ColorThemeDefinition = ThemeVariants & {
+  name: string;
+};
+
+export type ColorThemeMap = Record<ThemePalette, ColorThemeDefinition>;
+export type PreviewThemeMap = Record<PreviewTheme, ThemeVariants>;
 
 export type EditorTab = {
   id: string;
@@ -47,7 +79,6 @@ export type WorkspaceSnapshot = {
 };
 
 export type EditorSettings = {
-  theme: EditorTheme;
   fontFamily: string;
   fontSize: number;
   lineHeight: number;
@@ -80,9 +111,12 @@ export type WindowSettings = {
 };
 
 export type UserSettings = {
-  version: 9;
+  version: 11;
   uiLanguage: UiLanguage;
   themeMode: ThemeMode;
+  themePalette: ThemePalette;
+  colorThemes: ColorThemeMap;
+  previewThemes: PreviewThemeMap;
   previewMode: PreviewMode;
   splitPercent: number;
   zoomLevel: number;

@@ -1,11 +1,16 @@
 import type {
   BehaviorSettings,
+  ColorThemeDefinition,
+  ColorThemeMap,
   EditorSettings,
-  EditorTheme,
   InstanceMode,
+  PreviewThemeMap,
   PreviewTheme,
   PreviewSettings,
+  ThemeColors,
   ThemeMode,
+  ThemePalette,
+  ThemeVariants,
   UiLanguage,
   UserSettings,
   WindowSettings,
@@ -16,9 +21,15 @@ import {
   MAX_RECENT_FILES,
   MIN_RECENT_FILES,
 } from "./recentFiles.ts";
+import {
+  cloneColorThemes,
+  clonePreviewThemes,
+  DEFAULT_COLOR_THEMES,
+  DEFAULT_PREVIEW_THEMES,
+  THEME_COLOR_KEYS,
+} from "./themes.ts";
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
-  theme: "default",
   fontFamily: "Cascadia Code",
   fontSize: 14.5,
   lineHeight: 1.65,
@@ -76,21 +87,215 @@ function record(value: unknown) {
     : {};
 }
 
-function editorTheme(value: unknown): EditorTheme {
-  return value === "one" || value === "github" || value === "nord"
-    ? value
-    : "default";
+const CSS_COLOR_PATTERN =
+  /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\([^;{}<>]{1,80}\)|[a-z]{3,20})$/i;
+
+function cssColor(value: unknown, fallback: string) {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+  const trimmed = value.trim().slice(0, 96);
+  return CSS_COLOR_PATTERN.test(trimmed) ? trimmed : fallback;
+}
+
+function normalizeThemeColors(value: unknown, fallback: ThemeColors) {
+  const source = record(value);
+  const result = {} as ThemeColors;
+  for (const key of THEME_COLOR_KEYS) {
+    result[key] = cssColor(source[key], fallback[key]);
+  }
+  return result;
+}
+
+function normalizeThemeVariants(
+  value: unknown,
+  fallback: ThemeVariants,
+): ThemeVariants {
+  const source = record(value);
+  return {
+    dark: normalizeThemeColors(source.dark, fallback.dark),
+    light: normalizeThemeColors(source.light, fallback.light),
+  };
+}
+
+function normalizeThemeMap<T extends string>(
+  value: unknown,
+  defaults: Record<T, ThemeVariants>,
+): Record<T, ThemeVariants> {
+  const source = record(value);
+  const result = {} as Record<T, ThemeVariants>;
+  for (const key of Object.keys(defaults) as T[]) {
+    result[key] = normalizeThemeVariants(source[key], defaults[key]);
+  }
+  return result;
+}
+
+const THEME_KEY_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,47}$/u;
+const RESERVED_THEME_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+function themeName(value: unknown, fallback: string) {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+  const trimmed = value.trim().slice(0, 60);
+  return trimmed || fallback;
+}
+
+function normalizeColorThemes(value: unknown): ColorThemeMap {
+  const source = record(value);
+  const result: ColorThemeMap = {};
+
+  for (const [key, fallback] of Object.entries(DEFAULT_COLOR_THEMES)) {
+    const entry = record(source[key]);
+    result[key] = {
+      name: themeName(entry.name, fallback.name),
+      ...normalizeThemeVariants(entry, fallback),
+    };
+  }
+
+  const customEntries = new Map<string, Record<string, unknown>>();
+  for (const key of Object.keys(source)) {
+    if (
+      Object.prototype.hasOwnProperty.call(result, key) ||
+      !THEME_KEY_PATTERN.test(key) ||
+      RESERVED_THEME_KEYS.has(key)
+    ) {
+      continue;
+    }
+    customEntries.set(key, record(source[key]));
+  }
+
+  const baseKeys = new Map<string, string>();
+  for (const [key, entry] of customEntries) {
+    const candidate = entry.base;
+    if (
+      typeof candidate === "string" &&
+      candidate !== key &&
+      THEME_KEY_PATTERN.test(candidate) &&
+      !RESERVED_THEME_KEYS.has(candidate) &&
+      (Object.prototype.hasOwnProperty.call(result, candidate) ||
+        customEntries.has(candidate))
+    ) {
+      baseKeys.set(key, candidate);
+    }
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const cycleKeys = new Set<string>();
+  const findCycles = (key: string, stack: string[]) => {
+    if (visited.has(key)) {
+      return;
+    }
+    if (visiting.has(key)) {
+      const cycleStart = stack.indexOf(key);
+      if (cycleStart >= 0) {
+        for (const cycleKey of stack.slice(cycleStart)) {
+          cycleKeys.add(cycleKey);
+        }
+      }
+      return;
+    }
+
+    visiting.add(key);
+    stack.push(key);
+    const baseKey = baseKeys.get(key);
+    if (baseKey && customEntries.has(baseKey)) {
+      findCycles(baseKey, stack);
+    }
+    stack.pop();
+    visiting.delete(key);
+    visited.add(key);
+  };
+  for (const key of customEntries.keys()) {
+    findCycles(key, []);
+  }
+
+  const resolveCustomTheme = (key: string): ColorThemeDefinition => {
+    const existing = result[key];
+    if (existing) {
+      return existing;
+    }
+
+    const entry = customEntries.get(key) ?? {};
+    const baseKey = cycleKeys.has(key) ? undefined : baseKeys.get(key);
+    let baseTheme = result.nordic;
+    if (baseKey) {
+      baseTheme = customEntries.has(baseKey)
+        ? resolveCustomTheme(baseKey)
+        : result[baseKey];
+    }
+    const theme: ColorThemeDefinition = {
+      name: themeName(entry.name, key),
+      ...normalizeThemeVariants(entry, baseTheme),
+    };
+    result[key] = theme;
+    return theme;
+  };
+
+  for (const key of customEntries.keys()) {
+    resolveCustomTheme(key);
+  }
+
+  return result;
+}
+
+export function removeCustomColorTheme(
+  settings: UserSettings,
+  themePalette: ThemePalette,
+): UserSettings {
+  if (
+    RESERVED_THEME_KEYS.has(themePalette) ||
+    Object.prototype.hasOwnProperty.call(DEFAULT_COLOR_THEMES, themePalette) ||
+    !Object.prototype.hasOwnProperty.call(settings.colorThemes, themePalette)
+  ) {
+    return settings;
+  }
+
+  const colorThemes = { ...settings.colorThemes };
+  delete colorThemes[themePalette];
+  return {
+    ...settings,
+    colorThemes,
+    themePalette:
+      settings.themePalette === themePalette ? "nordic" : settings.themePalette,
+  };
 }
 
 function previewTheme(value: unknown): PreviewTheme {
   return value === "zed" ? "zed" : "default";
 }
 
+function themePalette(
+  value: unknown,
+  legacyEditorTheme: unknown,
+  themes: ColorThemeMap,
+): ThemePalette {
+  if (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(themes, value)
+  ) {
+    return value;
+  }
+  if (
+    typeof legacyEditorTheme === "string" &&
+    Object.prototype.hasOwnProperty.call(themes, legacyEditorTheme)
+  ) {
+    return legacyEditorTheme;
+  }
+  return Object.prototype.hasOwnProperty.call(themes, "nordic")
+    ? "nordic"
+    : (Object.keys(themes)[0] ?? "nordic");
+}
+
 export function createDefaultUserSettings(themeMode: ThemeMode): UserSettings {
   return {
-    version: 9,
+    version: 11,
     uiLanguage: "en",
     themeMode,
+    themePalette: "nordic",
+    colorThemes: cloneColorThemes(),
+    previewThemes: clonePreviewThemes(),
     previewMode: DEFAULT_PREVIEW_MODE,
     splitPercent: 0.5,
     zoomLevel: 1,
@@ -111,19 +316,30 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     root.themeMode === "light" || root.themeMode === "dark"
       ? root.themeMode
       : "dark";
+  const colorThemes = normalizeColorThemes(root.colorThemes);
+  const selectedThemePalette = themePalette(
+    root.themePalette,
+    editor.theme,
+    colorThemes,
+  );
   const uiLanguage: UiLanguage = root.uiLanguage === "zh-TW" ? "zh-TW" : "en";
   const instanceMode: InstanceMode =
     behavior.instanceMode === "single" ? "single" : "multi";
 
   return {
-    version: 9,
+    version: 11,
     uiLanguage,
     themeMode,
+    themePalette: selectedThemePalette,
+    colorThemes,
+    previewThemes: normalizeThemeMap<PreviewTheme>(
+      root.previewThemes,
+      DEFAULT_PREVIEW_THEMES,
+    ) as PreviewThemeMap,
     previewMode: normalizePreviewMode(root.previewMode, root.previewVisible),
     splitPercent: clamp(finiteNumber(root.splitPercent, 0.5), 0.25, 0.75),
     zoomLevel: clamp(finiteNumber(root.zoomLevel, 1), 0.5, 2),
     editor: {
-      theme: editorTheme(editor.theme),
       fontFamily: fontFamily(
         editor.fontFamily,
         DEFAULT_EDITOR_SETTINGS.fontFamily,

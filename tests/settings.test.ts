@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   parseUserSettings,
+  removeCustomColorTheme,
   serializeUserSettings,
 } from "../src/lib/settings.ts";
+import { DEFAULT_COLOR_THEMES } from "../src/lib/themes.ts";
 
 test("settings normalization clamps unsafe values and applies defaults", () => {
   const settings = parseUserSettings(
     JSON.stringify({
       themeMode: "invalid",
+      themePalette: "invalid",
       uiLanguage: "invalid",
       splitPercent: 9,
       zoomLevel: -1,
@@ -27,10 +30,10 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
   );
 
   assert.equal(settings.themeMode, "dark");
+  assert.equal(settings.themePalette, "nordic");
   assert.equal(settings.uiLanguage, "en");
   assert.equal(settings.splitPercent, 0.75);
   assert.equal(settings.zoomLevel, 0.5);
-  assert.equal(settings.editor.theme, "default");
   assert.equal(settings.editor.fontSize, 32);
   assert.equal(settings.editor.tabSize, 1);
   assert.equal(settings.editor.wordWrap, false);
@@ -81,7 +84,7 @@ test("settings reject non-object JSON", () => {
 });
 
 test("preview mode defaults to split and migrates legacy previewVisible", () => {
-  assert.equal(parseUserSettings("{}").version, 9);
+  assert.equal(parseUserSettings("{}").version, 11);
   assert.equal(parseUserSettings("{}").previewMode, "split");
   assert.equal(
     parseUserSettings(JSON.stringify({ previewMode: "previewOnly" }))
@@ -100,6 +103,283 @@ test("preview mode defaults to split and migrates legacy previewVisible", () => 
     parseUserSettings(JSON.stringify({ previewMode: "invalid" })).previewMode,
     "split",
   );
+});
+
+test("color theme accepts six full-window palettes for both modes", () => {
+  assert.equal(parseUserSettings("{}").themePalette, "nordic");
+
+  for (const themePalette of [
+    "nordic",
+    "warm",
+    "solarized",
+    "one",
+    "github",
+    "nord",
+  ]) {
+    for (const themeMode of ["light", "dark"]) {
+      const settings = parseUserSettings(
+        JSON.stringify({ themeMode, themePalette }),
+      );
+      assert.equal(settings.themePalette, themePalette);
+      assert.equal(settings.themeMode, themeMode);
+      assert.equal(
+        parseUserSettings(serializeUserSettings(settings)).themePalette,
+        themePalette,
+      );
+    }
+  }
+
+  assert.equal(
+    parseUserSettings(JSON.stringify({ themePalette: "invalid" })).themePalette,
+    "nordic",
+  );
+});
+
+test("custom color themes inherit a built-in base, override tokens, and roundtrip", () => {
+  const customAccent = "#ff00aa";
+  const customEditor = "#101820";
+  const settings = parseUserSettings(
+    JSON.stringify({
+      themeMode: "dark",
+      themePalette: "customnight",
+      colorThemes: {
+        customnight: {
+          name: " Custom Night ",
+          base: "solarized",
+          dark: {
+            accent: customAccent,
+            editorBg: customEditor,
+            cursor: "red; evil",
+          },
+          light: { accent: "#aa00ff" },
+        },
+      },
+    }),
+  );
+
+  assert.equal(settings.themePalette, "customnight");
+  assert.equal(settings.colorThemes.customnight.name, "Custom Night");
+  assert.equal(settings.colorThemes.customnight.dark.accent, customAccent);
+  assert.equal(settings.colorThemes.customnight.dark.editorBg, customEditor);
+  assert.equal(
+    settings.colorThemes.customnight.dark.tabbarBg,
+    DEFAULT_COLOR_THEMES.solarized.dark.tabbarBg,
+  );
+  assert.equal(
+    settings.colorThemes.customnight.dark.cursor,
+    DEFAULT_COLOR_THEMES.solarized.dark.cursor,
+  );
+  assert.equal(settings.colorThemes.customnight.light.accent, "#aa00ff");
+  assert.equal(
+    settings.colorThemes.customnight.light.editorBg,
+    DEFAULT_COLOR_THEMES.solarized.light.editorBg,
+  );
+  assert.deepEqual(Object.keys(settings.colorThemes), [
+    "nordic",
+    "warm",
+    "solarized",
+    "one",
+    "github",
+    "nord",
+    "customnight",
+  ]);
+
+  const restored = parseUserSettings(serializeUserSettings(settings));
+  assert.deepEqual(restored, settings);
+  assert.equal("base" in restored.colorThemes.customnight, false);
+});
+
+test("custom themes can chain bases and omit names", () => {
+  const settings = parseUserSettings(
+    JSON.stringify({
+      colorThemes: {
+        "9base": {
+          base: "github",
+          dark: { accent: "#112233", textMain: "#223344" },
+          light: { accent: "#334455" },
+        },
+        夜間_2: {
+          name: "",
+          base: "9base",
+          dark: { cursor: "#445566" },
+        },
+      },
+    }),
+  );
+
+  assert.equal(settings.colorThemes["9base"].name, "9base");
+  assert.equal(settings.colorThemes["9base"].dark.accent, "#112233");
+  assert.equal(
+    settings.colorThemes["9base"].dark.editorBg,
+    DEFAULT_COLOR_THEMES.github.dark.editorBg,
+  );
+
+  const derived = settings.colorThemes["夜間_2"];
+  assert.equal(derived.name, "夜間_2");
+  assert.equal(derived.dark.cursor, "#445566");
+  assert.equal(derived.dark.accent, "#112233");
+  assert.equal(derived.dark.textMain, "#223344");
+  assert.equal(
+    derived.dark.editorBg,
+    DEFAULT_COLOR_THEMES.github.dark.editorBg,
+  );
+  assert.equal(derived.light.accent, "#334455");
+});
+
+test("unknown bases and inheritance cycles fall back to Nordic", () => {
+  const settings = parseUserSettings(
+    JSON.stringify({
+      colorThemes: {
+        broken: {
+          base: "missing",
+          dark: { accent: "#101010" },
+        },
+        self: {
+          base: "self",
+          light: { accent: "#202020" },
+        },
+        a: {
+          base: "b",
+          dark: { accent: "#303030", editorBg: "#404040" },
+        },
+        b: {
+          base: "a",
+          dark: { accent: "#505050", textMain: "#606060" },
+        },
+        child: {
+          base: "a",
+          dark: { accent: "#707070" },
+        },
+      },
+    }),
+  );
+
+  assert.equal(
+    settings.colorThemes.broken.dark.editorBg,
+    DEFAULT_COLOR_THEMES.nordic.dark.editorBg,
+  );
+  assert.equal(
+    settings.colorThemes.self.light.tabbarBg,
+    DEFAULT_COLOR_THEMES.nordic.light.tabbarBg,
+  );
+  assert.equal(settings.colorThemes.a.dark.editorBg, "#404040");
+  assert.equal(
+    settings.colorThemes.a.dark.textMain,
+    DEFAULT_COLOR_THEMES.nordic.dark.textMain,
+  );
+  assert.equal(settings.colorThemes.b.dark.textMain, "#606060");
+  assert.equal(
+    settings.colorThemes.b.dark.editorBg,
+    DEFAULT_COLOR_THEMES.nordic.dark.editorBg,
+  );
+  assert.equal(settings.colorThemes.child.dark.editorBg, "#404040");
+  assert.equal(
+    settings.colorThemes.child.dark.textMain,
+    DEFAULT_COLOR_THEMES.nordic.dark.textMain,
+  );
+});
+
+test("custom theme keys reject reserved and invalid names and trim labels", () => {
+  const colorThemes: Record<string, unknown> = {};
+  Object.defineProperty(colorThemes, "__proto__", {
+    value: { dark: { accent: "#111111" } },
+    enumerable: true,
+  });
+  colorThemes.constructor = { dark: { accent: "#222222" } };
+  colorThemes.prototype = { dark: { accent: "#333333" } };
+  colorThemes["with space"] = { dark: { accent: "#444444" } };
+  colorThemes["-leading"] = { dark: { accent: "#555555" } };
+  colorThemes["x".repeat(49)] = { dark: { accent: "#666666" } };
+  colorThemes.allowed_2 = {
+    name: ` ${"x".repeat(70)} `,
+    base: "__proto__",
+    dark: { accent: "#abcdef" },
+  };
+
+  const settings = parseUserSettings(
+    JSON.stringify({ themePalette: "__proto__", colorThemes }),
+  );
+
+  assert.deepEqual(Object.keys(settings.colorThemes), [
+    "nordic",
+    "warm",
+    "solarized",
+    "one",
+    "github",
+    "nord",
+    "allowed_2",
+  ]);
+  for (const key of [
+    "__proto__",
+    "constructor",
+    "prototype",
+    "with space",
+    "-leading",
+    "x".repeat(49),
+  ]) {
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(settings.colorThemes, key),
+      false,
+    );
+  }
+  assert.equal(settings.themePalette, "nordic");
+  assert.equal(settings.colorThemes.allowed_2.name, "x".repeat(60));
+  assert.equal(settings.colorThemes.allowed_2.dark.accent, "#abcdef");
+  assert.equal(
+    settings.colorThemes.allowed_2.dark.editorBg,
+    DEFAULT_COLOR_THEMES.nordic.dark.editorBg,
+  );
+});
+
+test("removing custom themes protects built-ins and falls back to Nordic for the selected theme", () => {
+  const settings = parseUserSettings(
+    JSON.stringify({
+      themePalette: "customnight",
+      colorThemes: {
+        customnight: {
+          name: "Custom Night",
+          base: "nordic",
+          dark: { accent: "#ff00aa" },
+        },
+        secondary: {
+          name: "Secondary",
+          base: "github",
+        },
+      },
+    }),
+  );
+
+  const removedOther = removeCustomColorTheme(settings, "secondary");
+  assert.equal(removedOther.themePalette, "customnight");
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(removedOther.colorThemes, "secondary"),
+    false,
+  );
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      removedOther.colorThemes,
+      "customnight",
+    ),
+    true,
+  );
+
+  const removedSelected = removeCustomColorTheme(settings, "customnight");
+  assert.equal(removedSelected.themePalette, "nordic");
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      removedSelected.colorThemes,
+      "customnight",
+    ),
+    false,
+  );
+  assert.equal(
+    parseUserSettings(serializeUserSettings(removedSelected)).themePalette,
+    "nordic",
+  );
+
+  assert.equal(removeCustomColorTheme(settings, "nordic"), settings);
+  assert.equal(removeCustomColorTheme(settings, "missing"), settings);
+  assert.equal(removeCustomColorTheme(settings, "__proto__"), settings);
 });
 
 test("preview theme defaults to default, accepts zed, and survives serialization", () => {
@@ -124,22 +404,62 @@ test("preview theme defaults to default, accepts zed, and survives serialization
   );
 });
 
-test("editor theme defaults to default, accepts presets, and survives serialization", () => {
-  assert.equal(parseUserSettings("{}").editor.theme, "default");
+test("legacy editor theme migrates into color theme without keeping editor.theme", () => {
+  assert.equal(parseUserSettings("{}").themePalette, "nordic");
+  assert.equal("theme" in parseUserSettings("{}").editor, false);
 
   for (const theme of ["one", "github", "nord"]) {
     const settings = parseUserSettings(JSON.stringify({ editor: { theme } }));
-    assert.equal(settings.editor.theme, theme);
-    assert.equal(
-      parseUserSettings(serializeUserSettings(settings)).editor.theme,
-      theme,
-    );
+    assert.equal(settings.themePalette, theme);
+    assert.equal("theme" in settings.editor, false);
   }
 
   assert.equal(
-    parseUserSettings(JSON.stringify({ editor: { theme: "unknown" } })).editor
-      .theme,
-    "default",
+    parseUserSettings(
+      JSON.stringify({
+        themePalette: "solarized",
+        editor: { theme: "github" },
+      }),
+    ).themePalette,
+    "solarized",
+  );
+  assert.equal(
+    parseUserSettings(JSON.stringify({ editor: { theme: "default" } }))
+      .themePalette,
+    "nordic",
+  );
+});
+
+test("color palette values are loaded from settings and invalid colors fall back", () => {
+  const customAccent = "#123456";
+  const customized = parseUserSettings(
+    JSON.stringify({
+      colorThemes: {
+        nordic: {
+          dark: { accent: customAccent },
+        },
+      },
+      previewThemes: {
+        zed: {
+          light: { editorBg: "#f1f2f3" },
+        },
+      },
+    }),
+  );
+
+  assert.equal(customized.colorThemes.nordic.dark.accent, customAccent);
+  assert.equal(customized.previewThemes.zed.light.editorBg, "#f1f2f3");
+  assert.equal(
+    customized.colorThemes.nordic.dark.editorBg,
+    DEFAULT_COLOR_THEMES.nordic.dark.editorBg,
+  );
+  assert.equal(
+    parseUserSettings(
+      JSON.stringify({
+        colorThemes: { nordic: { dark: { accent: "red; evil" } } },
+      }),
+    ).colorThemes.nordic.dark.accent,
+    DEFAULT_COLOR_THEMES.nordic.dark.accent,
   );
 });
 
