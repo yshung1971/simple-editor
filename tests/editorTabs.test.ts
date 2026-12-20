@@ -7,12 +7,14 @@ import {
   fileName,
   hasExternalDiskConflict,
   isDirty,
+  normalizeClipboardText,
   normalizeLineSeparators,
   samePath,
   tabFromPayload,
   tabMonogram,
 } from "../src/lib/editorTabs.ts";
 import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 
 test("fileName supports Windows and POSIX paths", () => {
   assert.equal(fileName("C:\\notes\\today.md"), "today.md");
@@ -106,4 +108,40 @@ test("mixed line endings select the dominant style without a false dirty state",
     normalizeLineSeparators(state.sliceDoc()),
     normalizeLineSeparators(content),
   );
+});
+
+test("clipboard text normalizes CR, LF, and CRLF to the editor line separator", () => {
+  const mixed = "one\r\ntwo\rthree\nfour";
+  assert.equal(normalizeClipboardText(mixed, "\n"), "one\ntwo\nthree\nfour");
+  assert.equal(
+    normalizeClipboardText(mixed, "\r\n"),
+    "one\r\ntwo\r\nthree\r\nfour",
+  );
+  assert.equal(normalizeClipboardText(mixed, "\r"), "one\rtwo\rthree\rfour");
+  assert.equal(
+    normalizeClipboardText(mixed, "invalid"),
+    "one\ntwo\nthree\nfour",
+  );
+});
+
+test("CodeMirror clipboard filter splits bare CR and mixed line endings into lines", () => {
+  const clipboard = "header\rbody\r\nnext line\nlast";
+  for (const lineSeparator of ["\n", "\r\n", "\r"] as const) {
+    const extensions = [
+      EditorState.lineSeparator.of(lineSeparator),
+      EditorView.clipboardInputFilter.of((text, state) =>
+        normalizeClipboardText(text, state.lineBreak),
+      ),
+    ];
+    const state = EditorState.create({ doc: "existing", extensions });
+    const filtered = state
+      .facet(EditorView.clipboardInputFilter)
+      .reduce((text, filter) => filter(text, state), clipboard);
+    const pasted = state.toText(filtered);
+    const expected = normalizeLineSeparators(clipboard, lineSeparator);
+
+    assert.equal(filtered, expected);
+    assert.equal(pasted.lines, 4);
+    assert.equal(pasted.sliceString(0, undefined, state.lineBreak), expected);
+  }
 });

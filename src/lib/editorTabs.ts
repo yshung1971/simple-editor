@@ -46,8 +46,20 @@ export function detectEditorLineSeparator(
   return "\n";
 }
 
-export function normalizeLineSeparators(content: string) {
-  return content.replace(/\r\n|\r/g, "\n");
+export function normalizeLineSeparators(
+  content: string,
+  lineSeparator: EditorLineSeparator = "\n",
+) {
+  const normalized = content.replace(/\r\n|\r/g, "\n");
+  return lineSeparator === "\n"
+    ? normalized
+    : normalized.replaceAll("\n", lineSeparator);
+}
+
+export function normalizeClipboardText(content: string, lineBreak: string) {
+  const lineSeparator: EditorLineSeparator =
+    lineBreak === "\r\n" || lineBreak === "\r" ? lineBreak : "\n";
+  return normalizeLineSeparators(content, lineSeparator);
 }
 
 export function isDirty(tab: EditorTab) {

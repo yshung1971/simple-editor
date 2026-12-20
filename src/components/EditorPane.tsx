@@ -71,6 +71,7 @@ import {
 } from "react";
 import {
   detectEditorLineSeparator,
+  normalizeClipboardText,
   normalizeLineSeparators,
 } from "../lib/editorTabs";
 import type { FoldEditorCommand } from "../lib/editorCommands";
@@ -296,8 +297,17 @@ function installClipboardTextNormalization() {
       Object.defineProperty(clipboard, "readText", {
         configurable: true,
         writable: true,
-        value: async () =>
-          normalizeLineSeparators(await originalReadText.call(clipboard)),
+        value: async () => {
+          const activeEditor = document.activeElement?.closest(".cm-editor");
+          const view =
+            activeEditor instanceof HTMLElement
+              ? EditorView.findFromDOM(activeEditor)
+              : null;
+          return normalizeClipboardText(
+            await originalReadText.call(clipboard),
+            view?.state.lineBreak ?? "\n",
+          );
+        },
       });
     } catch {
       return () => undefined;
@@ -831,6 +841,9 @@ function EditorPaneComponent(
         highlightSelectionMatches(),
         search({ top: false, createPanel: createEditorSearchPanel }),
         searchOverviewPlugin,
+        EditorView.clipboardInputFilter.of((text, state) =>
+          normalizeClipboardText(text, state.lineBreak),
+        ),
         keymapCompartment.current.of(editorKeymaps(vimMode && !readOnly)),
         formattingCompartment.current.of([
           EditorState.tabSize.of(tabSize),
