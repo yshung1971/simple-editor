@@ -19,9 +19,18 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
+  DEFAULT_EDITOR_SETTINGS,
+  DEFAULT_PREVIEW_SETTINGS,
   normalizeUserSettings,
   removeCustomColorTheme,
 } from "../lib/settings.ts";
+import {
+  findFontPreset,
+  MONOSPACE_FONT_PRESETS,
+  PREVIEW_FONT_GROUPS,
+  type FontPreset,
+  type PreviewFontGroupKey,
+} from "../lib/fonts.ts";
 import { DEFAULT_COLOR_THEMES, themeSwatches } from "../lib/themes.ts";
 import { useModalFocus } from "../lib/useModalFocus.ts";
 import type {
@@ -98,6 +107,13 @@ const COPY = {
     recentLimit: "Recently Opened entries",
     recentLimitDescription: "Show between 3 and 10 files in the File menu.",
     fontFamily: "Font family",
+    fontFamilyDescription:
+      "Uses the first installed font in the stack and falls back to a matching style.",
+    monospaceFonts: "Monospace",
+    sansSerifFonts: "Sans serif",
+    readingFonts: "Reading",
+    defaultFont: "Default",
+    customFont: "Custom font stack...",
     fontSize: "Font size",
     lineHeight: "Line height",
     tabSize: "Tab size",
@@ -179,6 +195,13 @@ const COPY = {
     recentLimit: "最近開啟筆數",
     recentLimitDescription: "File 選單顯示 3 到 10 個最近檔案。",
     fontFamily: "字型家族",
+    fontFamilyDescription:
+      "優先使用堆疊中已安裝的字體，缺少時退回相同類型的字體。",
+    monospaceFonts: "等寬字體",
+    sansSerifFonts: "無襯線字體",
+    readingFonts: "閱讀字體",
+    defaultFont: "預設",
+    customFont: "自訂字體堆疊...",
     fontSize: "字級",
     lineHeight: "行高",
     tabSize: "Tab 寬度",
@@ -675,6 +698,120 @@ function SelectField<T extends string>({
   );
 }
 
+const DEFAULT_FONT_VALUE = "__default__";
+const CUSTOM_FONT_VALUE = "__custom__";
+
+function FontFamilyField({
+  label,
+  description,
+  value,
+  groups,
+  defaultFamily,
+  defaultLabel,
+  customLabel,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  value: string;
+  groups: readonly {
+    label: string;
+    options: readonly FontPreset[];
+  }[];
+  defaultFamily: string;
+  defaultLabel: string;
+  customLabel: string;
+  onChange: (value: string) => void;
+}) {
+  const selectId = useId();
+  const descriptionId = useId();
+  const customInputRef = useRef<HTMLInputElement>(null);
+  const presets = groups.flatMap((group) => group.options);
+  const matchedPreset = findFontPreset(value, presets);
+  const defaultPreset = findFontPreset(defaultFamily, presets);
+  const [customSelected, setCustomSelected] = useState(!matchedPreset);
+  const [customValue, setCustomValue] = useState(matchedPreset ? "" : value);
+  const showingCustom = customSelected || !matchedPreset;
+  const showingDefault =
+    !showingCustom && matchedPreset?.family === defaultFamily;
+  const defaultOptionLabel = defaultPreset
+    ? `${defaultLabel} (${defaultPreset.label})`
+    : defaultLabel;
+
+  return (
+    <div className="settings-field settings-field-wide">
+      <label htmlFor={selectId}>{label}</label>
+      <small id={descriptionId}>{description}</small>
+      <span className="settings-select-control">
+        <select
+          id={selectId}
+          value={
+            showingCustom
+              ? CUSTOM_FONT_VALUE
+              : showingDefault
+                ? DEFAULT_FONT_VALUE
+                : (matchedPreset?.id ?? CUSTOM_FONT_VALUE)
+          }
+          aria-describedby={descriptionId}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next === DEFAULT_FONT_VALUE) {
+              setCustomSelected(false);
+              setCustomValue("");
+              onChange(defaultFamily);
+              return;
+            }
+            if (next === CUSTOM_FONT_VALUE) {
+              setCustomSelected(true);
+              setCustomValue(matchedPreset ? "" : value);
+              window.requestAnimationFrame(() => {
+                customInputRef.current?.focus();
+              });
+              return;
+            }
+            const preset = presets.find((option) => option.id === next);
+            if (!preset) {
+              return;
+            }
+            setCustomSelected(false);
+            setCustomValue("");
+            onChange(preset.family);
+          }}
+        >
+          <option value={DEFAULT_FONT_VALUE}>{defaultOptionLabel}</option>
+          {groups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <option value={CUSTOM_FONT_VALUE}>{customLabel}</option>
+        </select>
+        <ChevronDown size={15} aria-hidden="true" />
+      </span>
+      {showingCustom ? (
+        <input
+          ref={customInputRef}
+          type="text"
+          aria-label={customLabel}
+          autoComplete="off"
+          maxLength={240}
+          spellCheck={false}
+          value={customSelected ? customValue : value}
+          onChange={(event) => {
+            const next = event.target.value;
+            setCustomValue(next);
+            onChange(next);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function SectionHeading({
   title,
   description,
@@ -700,6 +837,11 @@ export function SettingsDialog({
   fallbackFocus,
 }: SettingsDialogProps) {
   const copy = COPY[language];
+  const fontGroupLabels: Record<PreviewFontGroupKey, string> = {
+    monospace: copy.monospaceFonts,
+    sansSerif: copy.sansSerifFonts,
+    reading: copy.readingFonts,
+  };
   const [draft, setDraft] = useState(() => normalizeUserSettings(settings));
   const [activeSection, setActiveSection] =
     useState<SettingsSection>("general");
@@ -1015,16 +1157,21 @@ export function SettingsDialog({
                   description={copy.editorDescription}
                 />
                 <div className="settings-control-grid">
-                  <label className="settings-field settings-field-wide">
-                    <span>{copy.fontFamily}</span>
-                    <input
-                      type="text"
-                      value={draft.editor.fontFamily}
-                      onChange={(event) =>
-                        updateEditor({ fontFamily: event.target.value })
-                      }
-                    />
-                  </label>
+                  <FontFamilyField
+                    label={copy.fontFamily}
+                    description={copy.fontFamilyDescription}
+                    value={draft.editor.fontFamily}
+                    groups={[
+                      {
+                        label: copy.monospaceFonts,
+                        options: MONOSPACE_FONT_PRESETS,
+                      },
+                    ]}
+                    defaultFamily={DEFAULT_EDITOR_SETTINGS.fontFamily}
+                    defaultLabel={copy.defaultFont}
+                    customLabel={copy.customFont}
+                    onChange={(fontFamily) => updateEditor({ fontFamily })}
+                  />
                   <NumberField
                     label={copy.fontSize}
                     value={draft.editor.fontSize}
@@ -1096,16 +1243,19 @@ export function SettingsDialog({
                     ]}
                     onChange={(theme) => updatePreview({ theme })}
                   />
-                  <label className="settings-field settings-field-wide">
-                    <span>{copy.fontFamily}</span>
-                    <input
-                      type="text"
-                      value={draft.preview.fontFamily}
-                      onChange={(event) =>
-                        updatePreview({ fontFamily: event.target.value })
-                      }
-                    />
-                  </label>
+                  <FontFamilyField
+                    label={copy.fontFamily}
+                    description={copy.fontFamilyDescription}
+                    value={draft.preview.fontFamily}
+                    groups={PREVIEW_FONT_GROUPS.map((group) => ({
+                      label: fontGroupLabels[group.key],
+                      options: group.options,
+                    }))}
+                    defaultFamily={DEFAULT_PREVIEW_SETTINGS.fontFamily}
+                    defaultLabel={copy.defaultFont}
+                    customLabel={copy.customFont}
+                    onChange={(fontFamily) => updatePreview({ fontFamily })}
+                  />
                   <NumberField
                     label={copy.fontSize}
                     value={draft.preview.fontSize}

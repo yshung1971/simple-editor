@@ -62,7 +62,7 @@ theme falls back to Nordic Slate (`nordic`).
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
-    "fontFamily": "Cascadia Code, Consolas, monospace",
+    "fontFamily": "\"Cascadia Code\", \"Cascadia Mono\", Consolas, \"Courier New\", monospace",
     "fontSize": 14.5,
     "lineHeight": 1.65,
     "tabSize": 2,
@@ -100,6 +100,7 @@ theme falls back to Nordic Slate (`nordic`).
 - Numeric values outside the documented range are clamped to the nearest limit.
 - `tabSize` and `window.width`/`window.height` are rounded to integers.
 - Font-family values are trimmed and limited to 240 characters.
+- Known single font names and legacy defaults expand to a complete fallback stack.
 - Empty or invalid font-family values use the built-in default.
 - Theme color values must be CSS colors (hex, rgb/rgba, hsl/hsla, or a named
   color). Invalid values fall back to the matching default token.
@@ -136,7 +137,7 @@ theme falls back to Nordic Slate (`nordic`).
 
 | Parameter            | Available values       | Default           | Description                                                                                                                                                          |
 | -------------------- | ---------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `editor.fontFamily`  | CSS font-family string | `"Cascadia Code"` | Editor font or font stack.                                                                                                                                           |
+| `editor.fontFamily`  | CSS font-family string | `"Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace` | Editor font or font stack. The GUI dropdown starts with Default, then monospace presets, and also accepts a custom stack.                                            |
 | `editor.fontSize`    | `10` to `32`           | `14.5`            | Editor font size in CSS pixels.                                                                                                                                      |
 | `editor.lineHeight`  | `1.1` to `2.4`         | `1.65`            | Unitless line-height multiplier.                                                                                                                                     |
 | `editor.tabSize`     | Integer `1` to `8`     | `2`               | Rendered tab width. Decimal input is rounded.                                                                                                                        |

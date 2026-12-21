@@ -430,7 +430,7 @@ Current schema example:
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
-    "fontFamily": "Cascadia Code, Consolas, monospace",
+    "fontFamily": "\"Cascadia Code\", \"Cascadia Mono\", Consolas, \"Courier New\", monospace",
     "fontSize": 14.5,
     "lineHeight": 1.65,
     "tabSize": 2,
@@ -461,6 +461,7 @@ Validation and normalization:
 - Numeric values are clamped
 - `tabSize` and window dimensions are rounded to integers
 - Font families are trimmed and limited to 240 characters
+- Known single font names and legacy defaults expand to a complete fallback stack
 - Empty or invalid font families use defaults
 - Unknown fields are removed when settings are saved
 - `version` is normalized to `5`
@@ -475,7 +476,7 @@ Parameter reference:
 | `previewVisible` | boolean | `true` |
 | `splitPercent` | `0.25` to `0.75` | `0.5` |
 | `zoomLevel` | `0.5` to `2.0` | `1.0` |
-| `editor.fontFamily` | string | `Cascadia Code` |
+| `editor.fontFamily` | string | `"Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace` |
 | `editor.fontSize` | `10` to `32` | `14.5` |
 | `editor.lineHeight` | `1.1` to `2.4` | `1.65` |
 | `editor.tabSize` | integer `1` to `8` | `2` |
@@ -488,6 +489,10 @@ Parameter reference:
 | `behavior.instanceMode` | `single`, `multi` | `multi` |
 | `window.width` | integer `640` to `10000` | `1200` |
 | `window.height` | integer `480` to `10000` | `800` |
+
+The GUI font dropdown starts with a localized Default option that restores
+these built-in values. It then lists monospace presets first and keeps a custom
+font-stack entry.
 
 Settings behavior:
 

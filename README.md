@@ -339,7 +339,7 @@ theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Sla
   "splitPercent": 0.5,
   "zoomLevel": 1,
   "editor": {
-    "fontFamily": "Cascadia Code",
+    "fontFamily": "\"Cascadia Code\", \"Cascadia Mono\", Consolas, \"Courier New\", monospace",
     "fontSize": 14.5,
     "lineHeight": 1.65,
     "tabSize": 2,
@@ -387,7 +387,7 @@ theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Sla
 
 | 欄位                 | Available values     | 預設              | 說明                                                                                                          |
 | -------------------- | -------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code"` | Editor 字型或字型堆疊                                                                                         |
+| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace` | Editor 字型或字型堆疊；GUI 下拉選單先列 Default，再列等寬預設與自訂堆疊            |
 | `editor.fontSize`    | `10`–`32`            | `14.5`            | Editor 字級，單位為 CSS px                                                                                    |
 | `editor.lineHeight`  | `1.1`–`2.4`          | `1.65`            | 無單位行高倍率                                                                                                |
 | `editor.tabSize`     | 整數 `1`–`8`         | `2`               | Tab 顯示寬度；小數會四捨五入                                                                                  |
@@ -439,6 +439,7 @@ session，不會寫入 `settings.json`。
 - 超出範圍的數字會 clamp 到最小或最大值。
 - `tabSize`、`window.width`、`window.height` 會四捨五入為整數。
 - Font-family 會 trim，最長保留 240 字元。
+- 已知的單一字體名稱與舊預設會展開成完整後備堆疊；其他自訂堆疊會原樣保留。
 - `colorThemes` 的 custom key 必須以 Unicode 字母或數字開頭，後續只允許字母、數字、
   `_`、`-`，最長 48 字元；`__proto__`、`prototype`、`constructor` 會被忽略。
 - Custom theme 的 `name` 會 trim，最長 60 字元；省略或空白時使用 key。

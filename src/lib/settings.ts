@@ -22,6 +22,12 @@ import {
   MIN_RECENT_FILES,
 } from "./recentFiles.ts";
 import {
+  findFontPreset,
+  MONOSPACE_FONT_PRESETS,
+  PREVIEW_FONT_PRESETS,
+  type FontPreset,
+} from "./fonts.ts";
+import {
   cloneColorThemes,
   clonePreviewThemes,
   DEFAULT_COLOR_THEMES,
@@ -30,7 +36,7 @@ import {
 } from "./themes.ts";
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
-  fontFamily: "Cascadia Code",
+  fontFamily: MONOSPACE_FONT_PRESETS[0].family,
   fontSize: 14.5,
   lineHeight: 1.65,
   tabSize: 2,
@@ -73,12 +79,19 @@ function booleanValue(value: unknown, fallback: boolean) {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function fontFamily(value: unknown, fallback: string) {
+function fontFamily(
+  value: unknown,
+  fallback: string,
+  presets: readonly FontPreset[],
+) {
   if (typeof value !== "string") {
     return fallback;
   }
   const trimmed = value.trim().slice(0, 240);
-  return trimmed || fallback;
+  if (!trimmed) {
+    return fallback;
+  }
+  return findFontPreset(trimmed, presets)?.family ?? trimmed;
 }
 
 function record(value: unknown) {
@@ -343,6 +356,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
       fontFamily: fontFamily(
         editor.fontFamily,
         DEFAULT_EDITOR_SETTINGS.fontFamily,
+        MONOSPACE_FONT_PRESETS,
       ),
       fontSize: clamp(
         finiteNumber(editor.fontSize, DEFAULT_EDITOR_SETTINGS.fontSize),
@@ -373,6 +387,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
       fontFamily: fontFamily(
         preview.fontFamily,
         DEFAULT_PREVIEW_SETTINGS.fontFamily,
+        PREVIEW_FONT_PRESETS,
       ),
       fontSize: clamp(
         finiteNumber(preview.fontSize, DEFAULT_PREVIEW_SETTINGS.fontSize),
