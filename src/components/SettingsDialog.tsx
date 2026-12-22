@@ -124,6 +124,9 @@ const COPY = {
     vimMode: "Vim mode",
     vimModeDescription:
       "Use Vim keybindings, the mode status bar, and file/tab Ex commands.",
+    vimRelativeLineNumbers: "Vim relative line numbers",
+    vimRelativeLineNumbersDescription:
+      "In Vim mode, show the absolute number on the current line and relative distances elsewhere.",
     previewWidth: "Content width",
     tableFontSize: "Table font size",
     codeFontSize: "Code font size",
@@ -211,6 +214,9 @@ const COPY = {
     wordWrapDescription: "將過長的行折行到編輯器寬度。",
     vimMode: "Vim 模式",
     vimModeDescription: "啟用 Vim 按鍵、模式狀態列與檔案／分頁 Ex 指令。",
+    vimRelativeLineNumbers: "Vim 相對行號",
+    vimRelativeLineNumbersDescription:
+      "啟用 Vim 模式時，目前行顯示絕對行號，其他行顯示相對距離。",
     previewWidth: "內容寬度",
     tableFontSize: "表格字級",
     codeFontSize: "程式碼字級",
@@ -559,15 +565,17 @@ function ToggleRow({
   label,
   description,
   checked,
+  disabled = false,
   onChange,
 }: {
   label: string;
   description: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="settings-toggle-row">
+    <label className={`settings-toggle-row${disabled ? " is-disabled" : ""}`}>
       <span>
         <strong>{label}</strong>
         <small>{description}</small>
@@ -575,6 +583,7 @@ function ToggleRow({
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
       />
     </label>
@@ -1209,6 +1218,15 @@ export function SettingsDialog({
                     description={copy.vimModeDescription}
                     checked={draft.editor.vimMode}
                     onChange={(vimMode) => updateEditor({ vimMode })}
+                  />
+                  <ToggleRow
+                    label={copy.vimRelativeLineNumbers}
+                    description={copy.vimRelativeLineNumbersDescription}
+                    checked={draft.editor.vimRelativeLineNumbers}
+                    disabled={!draft.editor.vimMode}
+                    onChange={(vimRelativeLineNumbers) =>
+                      updateEditor({ vimRelativeLineNumbers })
+                    }
                   />
                   <ToggleRow
                     label={copy.lineNumbers}

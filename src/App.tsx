@@ -4498,6 +4498,9 @@ function App() {
                     tabSize={editorSettings.tabSize}
                     showLineNumbers={editorSettings.lineNumbers}
                     vimMode={editorSettings.vimMode}
+                    vimRelativeLineNumbers={
+                      editorSettings.vimRelativeLineNumbers
+                    }
                     readOnly={isTabReadOnly(pane, paneDocument.id)}
                     autoFocus={
                       isActivePane && !preserveTabFocusOnEditorMountRef.current

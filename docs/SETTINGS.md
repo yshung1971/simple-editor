@@ -20,7 +20,7 @@ such as `behavior.instanceMode`, are read only when a new process starts.
 
 ## Version 11 Example
 
-Theme colors are stored in `settings.json`. Missing tokens for the six built-in
+Theme colors are stored in `settings.json`. Missing tokens for the nine built-in
 themes are filled from
 [`src/config/theme-defaults.json`](../src/config/theme-defaults.json).
 Additional keys under `colorThemes` define custom themes. `name` is shown in the
@@ -30,9 +30,11 @@ compact input before the first save expands the color maps. After saving, a
 custom theme keeps `name`, `dark`, and `light`; `base` is no longer saved.
 Each custom theme has an X button in the General color-theme dropdown. Clicking
 X asks for confirmation, then removes the custom theme from the current
-settings draft; **Apply** or **Save changes** persists the removal. The six
-built-in themes cannot be deleted. Removing the currently selected custom
-theme falls back to Nordic Slate (`nordic`).
+settings draft; **Apply** or **Save changes** persists the removal. The nine
+built-in themes (Nordic Slate, Warm Espresso, Solarized Paper, One, GitHub,
+Nord Arctic, Catppuccin Soft, Tokyo Night, and Everforest Zen) cannot be
+deleted. Removing the currently selected custom theme falls back to Nordic
+Slate (`nordic`).
 
 ```json
 {
@@ -68,7 +70,8 @@ theme falls back to Nordic Slate (`nordic`).
     "tabSize": 2,
     "wordWrap": false,
     "lineNumbers": true,
-    "vimMode": false
+    "vimMode": false,
+    "vimRelativeLineNumbers": true
   },
   "preview": {
     "theme": "default",
@@ -126,7 +129,7 @@ theme falls back to Nordic Slate (`nordic`).
 | `version`       | `11`                                                                  | `11`                                                  | Settings schema version. Older or unknown input is normalized to `11`.                                                                                                    |
 | `uiLanguage`    | `"en"`, `"zh-TW"`                                                     | `"en"`                                                | UI language. Invalid values fall back to English.                                                                                                                         |
 | `themeMode`     | `"light"`, `"dark"`                                                   | System theme on first run; `"dark"` for invalid input | Light or dark appearance.                                                                                                                                                 |
-| `themePalette`  | Any key in `colorThemes` (six built-ins plus custom keys)             | `"nordic"`                                            | General color theme. Combine with `themeMode` to select that theme's Light or Dark variant.                                                                               |
+| `themePalette`  | Any key in `colorThemes` (nine built-ins plus custom keys)            | `"nordic"`                                            | General color theme. Combine with `themeMode` to select that theme's Light or Dark variant.                                                                               |
 | `colorThemes`   | Built-in and custom keys with `name`, optional `base`, `dark`/`light` | `theme-defaults.json`                                 | Full-window colors. Custom themes can inherit a built-in or another custom theme, then override individual tokens; each token maps to live CSS variables.                 |
 | `previewThemes` | `default` and `zed`, each with `dark` and `light` token sets          | `theme-defaults.json`                                 | Editable Markdown-viewer palettes, independent of `themePalette`.                                                                                                         |
 | `previewMode`   | `"off"`, `"split"`, `"previewOnly"`                                   | `"split"`                                             | Markdown preview mode: editor only, editor plus preview, or preview only. The preview button in the tab bar cycles these modes. Non-Markdown files always use the editor. |
@@ -144,6 +147,11 @@ theme falls back to Nordic Slate (`nordic`).
 | `editor.wordWrap`    | `true`, `false`        | `false`           | Enables or disables word wrapping.                                                                                                                                   |
 | `editor.lineNumbers` | `true`, `false`        | `true`            | Shows or hides editor line numbers. It can also be toggled from the application menu.                                                                                |
 | `editor.vimMode`     | `true`, `false`        | `false`           | Enables CodeMirror Vim keybindings, a mode status bar, and the simple-editor file/tab Ex commands below. It can also be toggled from the Editor tab in GUI Settings. |
+| `editor.vimRelativeLineNumbers` | `true`, `false` | `true` | Uses hybrid relative line numbers while Vim mode is active: the current line shows its absolute number and other lines show their distance from it. Non-Vim mode stays absolute. |
+
+With Vim mode active and `editor.vimRelativeLineNumbers` enabled, each editor pane follows its own
+main cursor. `Go to Line` keeps its existing behavior: a plain number is an absolute line, while
+`+5` or `-3` moves relative to the current line. The status bar continues to show the absolute line.
 
 When Vim mode is enabled, these Ex commands use simple-editor's existing
 file and tab workflows:

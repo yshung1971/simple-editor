@@ -2824,6 +2824,11 @@ button:focus-visible,
   cursor: pointer;
 }
 
+.settings-toggle-row.is-disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .settings-toggle-row input {
   position: relative;
   width: 36px;
@@ -2838,6 +2843,10 @@ button:focus-visible,
   transition:
     border-color 120ms ease,
     background-color 120ms ease;
+}
+
+.settings-toggle-row.is-disabled input {
+  cursor: default;
 }
 
 .settings-toggle-row input::after {

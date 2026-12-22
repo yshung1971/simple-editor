@@ -11,7 +11,7 @@ import {
   themeSwatches,
 } from "../src/lib/themes.ts";
 
-test("theme defaults define six color themes and two preview themes in both modes", () => {
+test("theme defaults define nine color themes and two preview themes in both modes", () => {
   assert.deepEqual(Object.keys(DEFAULT_COLOR_THEMES), [
     "nordic",
     "warm",
@@ -19,6 +19,9 @@ test("theme defaults define six color themes and two preview themes in both mode
     "one",
     "github",
     "nord",
+    "catppuccin",
+    "tokyo",
+    "everforest",
   ]);
   assert.deepEqual(Object.keys(DEFAULT_PREVIEW_THEMES), ["default", "zed"]);
 
@@ -36,6 +39,58 @@ test("theme defaults define six color themes and two preview themes in both mode
         assert.notEqual(themes[mode][key].trim(), "");
       }
     }
+  }
+});
+
+test("Nord Arctic and the added themes retain their supplied palettes", () => {
+  const expected = [
+    {
+      key: "nord",
+      name: "Nord Arctic",
+      dark: ["#242933", "#2e3440", "#88c0d0", "#d8dee9"],
+      light: ["#e5e9f0", "#eceff4", "#5e81ac", "#2e3440"],
+    },
+    {
+      key: "catppuccin",
+      name: "Catppuccin Soft",
+      dark: ["#181825", "#1e1e2e", "#cba6f7", "#cdd6f4"],
+      light: ["#e6e9ef", "#eff1f5", "#8839ef", "#4c4f69"],
+    },
+    {
+      key: "tokyo",
+      name: "Tokyo Night",
+      dark: ["#16161e", "#1a1b26", "#7aa2f7", "#c0caf5"],
+      light: ["#d5d6db", "#e1e2e7", "#34548a", "#343b58"],
+    },
+    {
+      key: "everforest",
+      name: "Everforest Zen",
+      dark: ["#232a2e", "#2d353b", "#a7c080", "#d3c6aa"],
+      light: ["#efebd4", "#fdf6e3", "#8da101", "#5c6a72"],
+    },
+  ] as const;
+
+  for (const item of expected) {
+    const theme = DEFAULT_COLOR_THEMES[item.key];
+    assert.equal(theme.name, item.name);
+    assert.deepEqual(
+      [
+        theme.dark.tabbarBg,
+        theme.dark.editorBg,
+        theme.dark.accent,
+        theme.dark.textMain,
+      ],
+      item.dark,
+    );
+    assert.deepEqual(
+      [
+        theme.light.tabbarBg,
+        theme.light.editorBg,
+        theme.light.accent,
+        theme.light.textMain,
+      ],
+      item.light,
+    );
   }
 });
 

@@ -86,6 +86,7 @@ export type EditorSettings = {
   wordWrap: boolean;
   lineNumbers: boolean;
   vimMode: boolean;
+  vimRelativeLineNumbers: boolean;
 };
 
 export type PreviewSettings = {

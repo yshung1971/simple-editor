@@ -48,6 +48,8 @@ import {
   highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
+  gutter,
+  GutterMarker,
   keymap,
   lineNumbers,
   rectangularSelection,
@@ -76,6 +78,7 @@ import {
 } from "../lib/editorTabs";
 import type { FoldEditorCommand } from "../lib/editorCommands";
 import { languageExtension } from "../lib/languages";
+import { lineNumberLabel, maxLineNumberLabel } from "../lib/lineNumbers";
 import { openExternalUrl } from "../lib/platform";
 import { searchMatchLines } from "../lib/search";
 import { findExternalUrlAtPosition } from "../lib/url";
@@ -123,6 +126,7 @@ type EditorPaneProps = {
   tabSize: number;
   showLineNumbers: boolean;
   vimMode: boolean;
+  vimRelativeLineNumbers: boolean;
   readOnly: boolean;
   autoFocus: boolean;
   onVimModeChange: (mode: string) => void;
@@ -135,8 +139,63 @@ type EditorPaneProps = {
   onScrollChange: (scrollTop: number) => void;
 };
 
-function lineNumberExtensions(showLineNumbers: boolean) {
-  return showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [];
+class DisplayLineNumberMarker extends GutterMarker {
+  constructor(readonly label: string) {
+    super();
+  }
+
+  eq(other: GutterMarker) {
+    return (
+      other instanceof DisplayLineNumberMarker && other.label === this.label
+    );
+  }
+
+  toDOM() {
+    return document.createTextNode(this.label);
+  }
+}
+
+function relativeLineNumbers() {
+  return gutter({
+    class: "cm-lineNumbers cm-relativeLineNumbers",
+    lineMarker(view, line) {
+      const { doc, selection } = view.state;
+      const activeLine = doc.lineAt(selection.main.head).number;
+      const lineNumber = doc.lineAt(line.from).number;
+      return new DisplayLineNumberMarker(
+        lineNumberLabel(lineNumber, activeLine, true),
+      );
+    },
+    lineMarkerChange(update) {
+      return update.selectionSet || update.docChanged;
+    },
+    initialSpacer(view) {
+      return new DisplayLineNumberMarker(
+        maxLineNumberLabel(view.state.doc.lines),
+      );
+    },
+    updateSpacer(spacer, update) {
+      const widest = maxLineNumberLabel(update.view.state.doc.lines);
+      return spacer instanceof DisplayLineNumberMarker &&
+        spacer.label === widest
+        ? spacer
+        : new DisplayLineNumberMarker(widest);
+    },
+    side: "before",
+  });
+}
+
+function lineNumberExtensions(
+  showLineNumbers: boolean,
+  vimRelativeLineNumbers: boolean,
+) {
+  if (!showLineNumbers) {
+    return [];
+  }
+  return [
+    vimRelativeLineNumbers ? relativeLineNumbers() : lineNumbers(),
+    highlightActiveLineGutter(),
+  ];
 }
 
 const SEARCH_OVERVIEW_WIDTH = 10;
@@ -693,6 +752,7 @@ function EditorPaneComponent(
     tabSize,
     showLineNumbers,
     vimMode,
+    vimRelativeLineNumbers,
     readOnly,
     autoFocus,
     onVimModeChange,
@@ -821,7 +881,10 @@ function EditorPaneComponent(
       selection: { anchor: Math.min(initialCursor, value.length) },
       extensions: [
         lineNumbersCompartment.current.of(
-          lineNumberExtensions(showLineNumbers),
+          lineNumberExtensions(
+            showLineNumbers,
+            vimMode && !readOnly && vimRelativeLineNumbers,
+          ),
         ),
         lineSeparatorCompartment.current.of(
           EditorState.lineSeparator.of(lineSeparator),
@@ -973,10 +1036,13 @@ function EditorPaneComponent(
     }
     view.dispatch({
       effects: lineNumbersCompartment.current.reconfigure(
-        lineNumberExtensions(showLineNumbers),
+        lineNumberExtensions(
+          showLineNumbers,
+          vimMode && !readOnly && vimRelativeLineNumbers,
+        ),
       ),
     });
-  }, [showLineNumbers]);
+  }, [readOnly, showLineNumbers, vimMode, vimRelativeLineNumbers]);
 
   useEffect(() => {
     const view = viewRef.current;

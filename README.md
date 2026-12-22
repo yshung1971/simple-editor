@@ -47,7 +47,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | 編輯     | UTF-8／UTF-16／UTF-32／ANSI／Big5 自動偵測與原編碼儲存、多分頁、拖曳排序、未儲存標記、Tab 游標縮排；單一 instance 支援左右 editor pane，分頁可移至另一 pane 或 Clone（同一文件雙向即時同步）                  |
 | 搜尋     | 底部單列 Find／Replace、大小寫／全字／Regex、匹配數量與上下導覽、Go to Line、可搜尋的分頁清單                                                                                                                 |
 | 編輯命令 | Undo、Redo、Toggle Comment、Duplicate Line、Move Line、Delete Line                                                                                                                                            |
-| Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉                                        |
+| Vim 模式 | 可在 GUI Settings 的 Editor 分頁或 `settings.json` 開啟 `editor.vimMode`，提供 Vim 按鍵、模式狀態列、混合相對行號，以及接上 simple-editor 的儲存、關閉、重載與分頁 Ex 指令；預設關閉                          |
 | 語法高亮 | JavaScript／TypeScript、JSON、HTML／XML、CSS、Python、Rust、C／C++、YAML、SQL、Shell、PowerShell、INI／Rainmeter；INI 支援 `[Section]` 摺疊                                                                   |
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮、Preview 外部連結                                                                                                                                |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                                                                                                                                                                  |
@@ -308,8 +308,10 @@ GUI 提供一般、編輯器、預覽與行為四個分類。
 任一內建或另一個 custom theme，再以 `dark`／`light` 逐色覆寫。下列為儲存前的精簡
 示例；第一次儲存後會展開完整色表，且 custom 的 `base` 不再保存。
 General 下拉中的 custom theme 右側有 X；按下會先顯示確認，確認後才從目前的設定
-draft 移除，按 **Apply** 或 **Save changes** 才會寫入 `settings.json`。六個內建
-theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Slate（`nordic`）。
+draft 移除，按 **Apply** 或 **Save changes** 才會寫入 `settings.json`。九個內建
+theme（Nordic Slate、Warm Espresso、Solarized Paper、One、GitHub、Nord Arctic、
+Catppuccin Soft、Tokyo Night、Everforest Zen）沒有 X；若刪除目前選取的 custom
+theme，會回退到 Nordic Slate（`nordic`）。
 
 ```json
 {
@@ -345,7 +347,8 @@ theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Sla
     "tabSize": 2,
     "wordWrap": false,
     "lineNumbers": true,
-    "vimMode": false
+    "vimMode": false,
+    "vimRelativeLineNumbers": true
   },
   "preview": {
     "theme": "default",
@@ -376,7 +379,7 @@ theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Sla
 | `version`       | `11`                                                       | `11`                  | Settings schema 版本；舊值會正規化為 `11`                                   |
 | `uiLanguage`    | `"en"`、`"zh-TW"`                                          | `"en"`                | English／繁體中文 UI                                                        |
 | `themeMode`     | `"light"`、`"dark"`                                        | 首次跟隨系統          | Light／dark theme                                                           |
-| `themePalette`  | `colorThemes` 中的任一 key（六個內建＋自訂 key）           | `"nordic"`            | General 的配色主題；搭配 `themeMode` 切換該 theme 的 Light／Dark            |
+| `themePalette`  | `colorThemes` 中的任一 key（九個內建＋自訂 key）           | `"nordic"`            | General 的配色主題；搭配 `themeMode` 切換該 theme 的 Light／Dark            |
 | `colorThemes`   | 內建／自訂 key × `name`、選填 `base`、`dark`／`light` 色表 | `theme-defaults.json` | 完整視窗配色；custom 可繼承內建或另一 custom theme，並即時轉成 CSS 變數     |
 | `previewThemes` | `default`／`zed` × `dark`／`light` 色表                    | `theme-defaults.json` | Markdown viewer 專用配色；與 `themePalette` 獨立，可分別編輯 Default 與 Zed |
 | `previewMode`   | `"off"`、`"split"`、`"previewOnly"`                        | `"split"`             | Markdown 預覽模式：不預覽、原始檔＋預覽、僅預覽；工具列預覽按鈕會依序切換   |
@@ -394,6 +397,11 @@ theme 沒有 X；若刪除目前選取的 custom theme，會回退到 Nordic Sla
 | `editor.wordWrap`    | `true`、`false`      | `false`           | 自動換行                                                                                                      |
 | `editor.lineNumbers` | `true`、`false`      | `true`            | 顯示行號                                                                                                      |
 | `editor.vimMode`     | `true`、`false`      | `false`           | 啟用 CodeMirror Vim 按鍵、模式狀態列與 simple-editor 檔案／分頁 Ex 指令；可在 GUI Settings 的 Editor 分頁開關 |
+| `editor.vimRelativeLineNumbers` | `true`、`false` | `true` | Vim 模式中目前行顯示絕對行號，其他行顯示相對距離；非 Vim 模式維持絕對行號 |
+
+Vim 模式啟用且 `editor.vimRelativeLineNumbers` 開啟時，左側行號會隨主游標更新；每個 editor pane
+各自顯示自己的游標位置。`Go to Line` 的輸入方式和狀態列不變：純數字是絕對行號，`+5`／`-3`
+才依目前游標相對移動，狀態列持續顯示目前絕對行號。
 
 #### Preview Settings
 

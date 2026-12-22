@@ -22,6 +22,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
         wordWrap: "yes",
         lineNumbers: "yes",
         vimMode: "yes",
+        vimRelativeLineNumbers: "yes",
       },
       preview: { maxWidth: 10 },
       behavior: { instanceMode: "invalid", recentFilesLimit: 0 },
@@ -39,6 +40,7 @@ test("settings normalization clamps unsafe values and applies defaults", () => {
   assert.equal(settings.editor.wordWrap, false);
   assert.equal(settings.editor.lineNumbers, true);
   assert.equal(settings.editor.vimMode, false);
+  assert.equal(settings.editor.vimRelativeLineNumbers, true);
   assert.equal(settings.preview.maxWidth, 420);
   assert.equal(settings.behavior.instanceMode, "multi");
   assert.equal(settings.behavior.recentFilesLimit, 3);
@@ -105,7 +107,7 @@ test("preview mode defaults to split and migrates legacy previewVisible", () => 
   );
 });
 
-test("color theme accepts six full-window palettes for both modes", () => {
+test("color theme accepts nine full-window palettes for both modes", () => {
   assert.equal(parseUserSettings("{}").themePalette, "nordic");
 
   for (const themePalette of [
@@ -115,6 +117,9 @@ test("color theme accepts six full-window palettes for both modes", () => {
     "one",
     "github",
     "nord",
+    "catppuccin",
+    "tokyo",
+    "everforest",
   ]) {
     for (const themeMode of ["light", "dark"]) {
       const settings = parseUserSettings(
@@ -133,6 +138,71 @@ test("color theme accepts six full-window palettes for both modes", () => {
     parseUserSettings(JSON.stringify({ themePalette: "invalid" })).themePalette,
     "nordic",
   );
+});
+
+test("the untouched legacy Nord palette upgrades while customized Nord is preserved", () => {
+  const legacyNord = {
+    name: "Nord",
+    dark: {
+      tabbarBg: "#3b4252",
+      tabActiveBg: "#2e3440",
+      tabInactiveText: "#d8dee9",
+      accent: "#88c0d0",
+      editorBg: "#2e3440",
+      gutterBg: "#2e3440",
+      gutterText: "#7b88a1",
+      gutterActiveText: "#eceff4",
+      activeLine: "rgba(136, 192, 208, 0.08)",
+      textMain: "#eceff4",
+      cursor: "#88c0d0",
+      statusbarBg: "#3b4252",
+      statusbarText: "#d8dee9",
+      readonly: "#ebcb8b",
+      dirty: "#bf616a",
+      locked: "#a3be8c",
+      borderColor: "#434c5e",
+    },
+    light: {
+      tabbarBg: "#e5e9f0",
+      tabActiveBg: "#eceff4",
+      tabInactiveText: "#4c566a",
+      accent: "#5e81ac",
+      editorBg: "#eceff4",
+      gutterBg: "#eceff4",
+      gutterText: "#7b88a1",
+      gutterActiveText: "#2e3440",
+      activeLine: "rgba(94, 129, 172, 0.09)",
+      textMain: "#2e3440",
+      cursor: "#5e81ac",
+      statusbarBg: "#e5e9f0",
+      statusbarText: "#434c5e",
+      readonly: "#9a6a2f",
+      dirty: "#bf616a",
+      locked: "#4f7b52",
+      borderColor: "#d8dee9",
+    },
+  };
+
+  const upgraded = parseUserSettings(
+    JSON.stringify({ colorThemes: { nord: legacyNord } }),
+  );
+  assert.equal(upgraded.colorThemes.nord.name, "Nord Arctic");
+  assert.equal(upgraded.colorThemes.nord.dark.tabbarBg, "#242933");
+  assert.equal(upgraded.colorThemes.nord.light.borderColor, "#cfd6e0");
+
+  const customized = parseUserSettings(
+    JSON.stringify({
+      colorThemes: {
+        nord: {
+          ...legacyNord,
+          dark: { ...legacyNord.dark, accent: "#123456" },
+        },
+      },
+    }),
+  );
+  assert.equal(customized.colorThemes.nord.name, "Nord");
+  assert.equal(customized.colorThemes.nord.dark.accent, "#123456");
+  assert.equal(customized.colorThemes.nord.dark.editorBg, "#2e3440");
 });
 
 test("custom color themes inherit a built-in base, override tokens, and roundtrip", () => {
@@ -181,6 +251,9 @@ test("custom color themes inherit a built-in base, override tokens, and roundtri
     "one",
     "github",
     "nord",
+    "catppuccin",
+    "tokyo",
+    "everforest",
     "customnight",
   ]);
 
@@ -307,6 +380,9 @@ test("custom theme keys reject reserved and invalid names and trim labels", () =
     "one",
     "github",
     "nord",
+    "catppuccin",
+    "tokyo",
+    "everforest",
     "allowed_2",
   ]);
   for (const key of [
@@ -473,5 +549,19 @@ test("vim mode defaults to false, accepts true, and survives serialization", () 
   assert.equal(
     parseUserSettings(serializeUserSettings(settings)).editor.vimMode,
     true,
+  );
+});
+
+test("Vim relative line numbers default to true, accept false, and round-trip", () => {
+  assert.equal(parseUserSettings("{}").editor.vimRelativeLineNumbers, true);
+
+  const settings = parseUserSettings(
+    JSON.stringify({ editor: { vimRelativeLineNumbers: false } }),
+  );
+  assert.equal(settings.editor.vimRelativeLineNumbers, false);
+  assert.equal(
+    parseUserSettings(serializeUserSettings(settings)).editor
+      .vimRelativeLineNumbers,
+    false,
   );
 });

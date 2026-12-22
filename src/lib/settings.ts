@@ -43,6 +43,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   wordWrap: false,
   lineNumbers: true,
   vimMode: false,
+  vimRelativeLineNumbers: true,
 };
 
 export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
@@ -154,12 +155,71 @@ function themeName(value: unknown, fallback: string) {
   return trimmed || fallback;
 }
 
+const LEGACY_NORD_THEME: ThemeVariants = {
+  dark: {
+    tabbarBg: "#3b4252",
+    tabActiveBg: "#2e3440",
+    tabInactiveText: "#d8dee9",
+    accent: "#88c0d0",
+    editorBg: "#2e3440",
+    gutterBg: "#2e3440",
+    gutterText: "#7b88a1",
+    gutterActiveText: "#eceff4",
+    activeLine: "rgba(136, 192, 208, 0.08)",
+    textMain: "#eceff4",
+    cursor: "#88c0d0",
+    statusbarBg: "#3b4252",
+    statusbarText: "#d8dee9",
+    readonly: "#ebcb8b",
+    dirty: "#bf616a",
+    locked: "#a3be8c",
+    borderColor: "#434c5e",
+  },
+  light: {
+    tabbarBg: "#e5e9f0",
+    tabActiveBg: "#eceff4",
+    tabInactiveText: "#4c566a",
+    accent: "#5e81ac",
+    editorBg: "#eceff4",
+    gutterBg: "#eceff4",
+    gutterText: "#7b88a1",
+    gutterActiveText: "#2e3440",
+    activeLine: "rgba(94, 129, 172, 0.09)",
+    textMain: "#2e3440",
+    cursor: "#5e81ac",
+    statusbarBg: "#e5e9f0",
+    statusbarText: "#434c5e",
+    readonly: "#9a6a2f",
+    dirty: "#bf616a",
+    locked: "#4f7b52",
+    borderColor: "#d8dee9",
+  },
+};
+
+function matchesThemePalette(
+  source: Record<string, unknown>,
+  expected: ThemeVariants,
+) {
+  const dark = record(source.dark);
+  const light = record(source.light);
+  return THEME_COLOR_KEYS.every(
+    (key) =>
+      dark[key] === expected.dark[key] && light[key] === expected.light[key],
+  );
+}
+
 function normalizeColorThemes(value: unknown): ColorThemeMap {
   const source = record(value);
   const result: ColorThemeMap = {};
 
   for (const [key, fallback] of Object.entries(DEFAULT_COLOR_THEMES)) {
-    const entry = record(source[key]);
+    const rawEntry = record(source[key]);
+    const entry =
+      key === "nord" &&
+      (rawEntry.name === undefined || rawEntry.name === "Nord") &&
+      matchesThemePalette(rawEntry, LEGACY_NORD_THEME)
+        ? {}
+        : rawEntry;
     result[key] = {
       name: themeName(entry.name, fallback.name),
       ...normalizeThemeVariants(entry, fallback),
@@ -381,6 +441,10 @@ export function normalizeUserSettings(value: unknown): UserSettings {
         DEFAULT_EDITOR_SETTINGS.lineNumbers,
       ),
       vimMode: booleanValue(editor.vimMode, DEFAULT_EDITOR_SETTINGS.vimMode),
+      vimRelativeLineNumbers: booleanValue(
+        editor.vimRelativeLineNumbers,
+        DEFAULT_EDITOR_SETTINGS.vimRelativeLineNumbers,
+      ),
     },
     preview: {
       theme: previewTheme(preview.theme),
