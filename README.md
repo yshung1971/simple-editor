@@ -52,7 +52,7 @@ Tauri 2、React、TypeScript 與 CodeMirror 6 製作。它不以取代完整 IDE
 | Markdown | GFM 表格、task list、HTML sanitization、相對圖片、程式碼高亮、Preview 外部連結                                                                                                                                |
 | 圖表     | Mermaid 圖表、自動配色與縮放                                                                                                                                                                                  |
 | 預覽     | 三種 Markdown 模式（不預覽／原始檔＋預覽／僅預覽）、可調整 Editor／Preview 比例、點擊原文與預覽同步                                                                                                           |
-| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單                                       |
+| 桌面整合 | Open With、拖放開檔、命令列開檔、single／multi instance、Windows 11 Snap Layout、上下邊緣雙擊垂直最大化、tab bar 空白處 Ctrl+雙擊最大化／還原、tab bar 空白處原生視窗選單、視窗工具列與行號區停用原生右鍵選單                                       |
 | 鍵盤操作 | `F10` 選單、`F1`／`Ctrl+Shift+P` 命令面板、`Ctrl+P` 分頁搜尋、`F6` 焦點循環、方向鍵分頁與選單導覽、對話框焦點圈限與關閉後還焦                                                                                 |
 | 外觀     | 六套內建完整配色（Nordic Slate、Warm Espresso、Solarized Paper、One、GitHub、Nord；各含 Light／Dark）、可從 `settings.json` 新增 custom color theme、可獨立的 Markdown Default／Zed、行號、Word Wrap、UI zoom |
 | 工作恢復 | Hot exit 恢復分頁、內容、左右 pane、Clone、游標與捲動位置；所有視窗仍共用單一全域 snapshot                                                                                                                    |
@@ -593,8 +593,9 @@ not a fork of Zed or VS Code.
 - External-change detection when returning to the window or switching tabs,
   plus `F5` and context-menu reload
 - Native open-file, drag-and-drop, Open With, command-line integration, Windows
-  11 Snap Layout, double-click vertical-edge maximize, a system window menu on
-  empty tab-bar space, and native context-menu suppression on window chrome and
+  11 Snap Layout, double-click vertical-edge maximize, Ctrl+double-click on
+  empty tab-bar space to maximize or restore, a system window menu on empty
+  tab-bar space, and native context-menu suppression on window chrome and
   line-number gutters
 
 ### Supported Formats

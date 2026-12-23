@@ -149,7 +149,8 @@ const EN_TEXT: AppText = {
   built: "Built",
   openFile: "Open file",
   newFile: "New file",
-  windowDragHelp: "DblClick for New File or Drag to move wnd",
+  windowDragHelp:
+    "Double-click for New File, Ctrl+Double-click to maximize/restore, or Drag to move window",
   recentlyOpened: "Recently Opened",
   noRecentFiles: "No recent files",
   save: "Save",
@@ -283,7 +284,7 @@ const ZH_TW_TEXT: AppText = {
   built: "建置時間",
   openFile: "開啟檔案",
   newFile: "新增檔案",
-  windowDragHelp: "按兩下新增檔案，或拖曳移動視窗",
+  windowDragHelp: "按兩下新增檔案，Ctrl+按兩下最大化／還原，或拖曳移動視窗",
   recentlyOpened: "最近開啟",
   noRecentFiles: "沒有最近開啟的檔案",
   save: "儲存",
