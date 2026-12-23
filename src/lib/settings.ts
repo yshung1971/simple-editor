@@ -22,10 +22,8 @@ import {
   MIN_RECENT_FILES,
 } from "./recentFiles.ts";
 import {
-  findFontPreset,
-  MONOSPACE_FONT_PRESETS,
-  PREVIEW_FONT_PRESETS,
-  type FontPreset,
+  DEFAULT_EDITOR_FONT_FAMILY,
+  DEFAULT_PREVIEW_FONT_FAMILY,
 } from "./fonts.ts";
 import {
   cloneColorThemes,
@@ -36,7 +34,7 @@ import {
 } from "./themes.ts";
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
-  fontFamily: MONOSPACE_FONT_PRESETS[0].family,
+  fontFamily: DEFAULT_EDITOR_FONT_FAMILY,
   fontSize: 14.5,
   lineHeight: 1.65,
   tabSize: 2,
@@ -48,7 +46,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
 
 export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
   theme: "default",
-  fontFamily: "Charter, Georgia, serif",
+  fontFamily: DEFAULT_PREVIEW_FONT_FAMILY,
   fontSize: 16,
   maxWidth: 780,
   tableFontSize: 14,
@@ -80,19 +78,12 @@ function booleanValue(value: unknown, fallback: boolean) {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function fontFamily(
-  value: unknown,
-  fallback: string,
-  presets: readonly FontPreset[],
-) {
+function fontFamily(value: unknown, fallback: string) {
   if (typeof value !== "string") {
     return fallback;
   }
   const trimmed = value.trim().slice(0, 240);
-  if (!trimmed) {
-    return fallback;
-  }
-  return findFontPreset(trimmed, presets)?.family ?? trimmed;
+  return trimmed || fallback;
 }
 
 function record(value: unknown) {
@@ -416,7 +407,6 @@ export function normalizeUserSettings(value: unknown): UserSettings {
       fontFamily: fontFamily(
         editor.fontFamily,
         DEFAULT_EDITOR_SETTINGS.fontFamily,
-        MONOSPACE_FONT_PRESETS,
       ),
       fontSize: clamp(
         finiteNumber(editor.fontSize, DEFAULT_EDITOR_SETTINGS.fontSize),
@@ -451,7 +441,6 @@ export function normalizeUserSettings(value: unknown): UserSettings {
       fontFamily: fontFamily(
         preview.fontFamily,
         DEFAULT_PREVIEW_SETTINGS.fontFamily,
-        PREVIEW_FONT_PRESETS,
       ),
       fontSize: clamp(
         finiteNumber(preview.fontSize, DEFAULT_PREVIEW_SETTINGS.fontSize),

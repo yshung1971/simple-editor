@@ -1,3 +1,4 @@
+use crate::SystemFontInfo;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     collections::HashMap,
@@ -6,7 +7,10 @@ use std::{
 use tauri::{Emitter, WebviewWindow};
 use windows_sys::Win32::{
     Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-    Graphics::Gdi::{GetStockObject, HBRUSH, NULL_BRUSH},
+    Graphics::Gdi::{
+        EnumFontFamiliesExW, GetDC, GetStockObject, ReleaseDC, DEFAULT_CHARSET, HBRUSH, LOGFONTW,
+        NULL_BRUSH, TEXTMETRICW, TMPF_FIXED_PITCH,
+    },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
@@ -86,6 +90,10 @@ const EVENT_CLICK: &str = "simple-editor://snap/click";
 
 static SNAP_WINDOWS: LazyLock<Mutex<HashMap<isize, SnapState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+struct FontEnumerationState {
+    fonts: HashMap<String, bool>,
+}
 
 struct SnapState {
     overlay: HWND,
@@ -500,6 +508,83 @@ unsafe fn parent_for_overlay(overlay: HWND) -> Option<HWND> {
     states
         .iter()
         .find_map(|(parent, state)| (state.overlay == overlay).then_some(*parent as HWND))
+}
+
+fn wide_string(wide: &[u16]) -> String {
+    let length = wide.iter().position(|unit| *unit == 0).unwrap_or(wide.len());
+    String::from_utf16_lossy(&wide[..length]).trim().to_string()
+}
+
+unsafe extern "system" fn collect_font(
+    logfont: *const LOGFONTW,
+    metric: *const TEXTMETRICW,
+    _font_type: u32,
+    lparam: LPARAM,
+) -> i32 {
+    if logfont.is_null() || metric.is_null() || lparam == 0 {
+        return 1;
+    }
+
+    let state = unsafe { &mut *(lparam as *mut FontEnumerationState) };
+    let family = wide_string(unsafe { &(*logfont).lfFaceName });
+    if family.is_empty() || family.starts_with('@') {
+        return 1;
+    }
+
+    // GDI sets TMPF_FIXED_PITCH for variable-pitch fonts; a clear bit means fixed pitch.
+    let monospace = unsafe { ((*metric).tmPitchAndFamily & TMPF_FIXED_PITCH) == 0 };
+    state
+        .fonts
+        .entry(family)
+        .and_modify(|existing| *existing |= monospace)
+        .or_insert(monospace);
+    1
+}
+
+pub fn list_system_fonts() -> Result<Vec<SystemFontInfo>, String> {
+    let mut state = FontEnumerationState {
+        fonts: HashMap::new(),
+    };
+    let mut logfont = LOGFONTW::default();
+    logfont.lfCharSet = DEFAULT_CHARSET;
+
+    let completed = unsafe {
+        let device_context = GetDC(std::ptr::null_mut());
+        if device_context.is_null() {
+            return Err("Could not acquire a Windows device context for font enumeration.".into());
+        }
+        let result = EnumFontFamiliesExW(
+            device_context,
+            &logfont,
+            Some(collect_font),
+            (&mut state as *mut FontEnumerationState) as LPARAM,
+            0,
+        );
+        ReleaseDC(std::ptr::null_mut(), device_context);
+        result
+    };
+
+    if completed == 0 {
+        return Err("Windows did not enumerate the installed fonts.".into());
+    }
+
+    let mut fonts: Vec<SystemFontInfo> = state
+        .fonts
+        .into_iter()
+        .map(|(family, monospace)| SystemFontInfo { family, monospace })
+        .collect();
+    fonts.sort_by(|left, right| {
+        right
+            .monospace
+            .cmp(&left.monospace)
+            .then_with(|| left.family.to_lowercase().cmp(&right.family.to_lowercase()))
+            .then_with(|| left.family.cmp(&right.family))
+    });
+
+    if fonts.is_empty() {
+        return Err("Windows returned no installed fonts.".into());
+    }
+    Ok(fonts)
 }
 
 #[cfg(test)]

@@ -25,6 +25,13 @@ struct TextFilePayload {
     encoding: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SystemFontInfo {
+    family: String,
+    monospace: bool,
+}
+
 #[derive(Default)]
 struct PendingInstanceFiles(Mutex<Vec<String>>);
 
@@ -461,6 +468,19 @@ fn write_text_file(path: String, content: String, encoding: String) -> Result<()
         .map_err(|error| command_error("Could not write text file", error))
 }
 
+#[tauri::command]
+fn list_system_fonts() -> Result<Vec<SystemFontInfo>, String> {
+    #[cfg(windows)]
+    {
+        windows_native::list_system_fonts()
+    }
+
+    #[cfg(not(windows))]
+    {
+        Err("System font enumeration is only implemented on Windows.".to_string())
+    }
+}
+
 fn markdown_image_mime(path: &Path) -> Option<&'static str> {
     match path
         .extension()
@@ -716,6 +736,7 @@ pub fn run() {
             load_session,
             save_settings,
             load_settings,
+            list_system_fonts,
             prepare_settings_file,
             rename_text_file,
             startup_files,

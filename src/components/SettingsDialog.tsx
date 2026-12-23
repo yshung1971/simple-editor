@@ -6,31 +6,34 @@ import {
   Minus,
   MonitorCog,
   Plus,
+  RefreshCw,
   SlidersHorizontal,
   Type,
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
-  DEFAULT_EDITOR_SETTINGS,
-  DEFAULT_PREVIEW_SETTINGS,
   normalizeUserSettings,
   removeCustomColorTheme,
 } from "../lib/settings.ts";
 import {
+  DEFAULT_EDITOR_FONT_FAMILY,
+  DEFAULT_PREVIEW_FONT_FAMILY,
   findFontPreset,
-  MONOSPACE_FONT_PRESETS,
-  PREVIEW_FONT_GROUPS,
+  systemFontGroups,
   type FontPreset,
-  type PreviewFontGroupKey,
+  type SystemFont,
 } from "../lib/fonts.ts";
+import { listSystemFonts } from "../lib/platform.ts";
 import { DEFAULT_COLOR_THEMES, themeSwatches } from "../lib/themes.ts";
 import { useModalFocus } from "../lib/useModalFocus.ts";
 import type {
@@ -108,10 +111,14 @@ const COPY = {
     recentLimitDescription: "Show between 3 and 10 files in the File menu.",
     fontFamily: "Font family",
     fontFamilyDescription:
-      "Uses the first installed font in the stack and falls back to a matching style.",
+      "Loaded from fonts installed on this system. Monospace families are listed first.",
     monospaceFonts: "Monospace",
-    sansSerifFonts: "Sans serif",
-    readingFonts: "Reading",
+    otherSystemFonts: "Other system fonts",
+    loadingSystemFonts: "Loading installed fonts...",
+    systemFontsLoaded: (count: number) => `${count} installed fonts loaded.`,
+    systemFontsUnavailable:
+      "Installed fonts could not be loaded. Refresh or use a custom stack.",
+    refreshSystemFonts: "Refresh installed fonts",
     defaultFont: "Default",
     customFont: "Custom font stack...",
     fontSize: "Font size",
@@ -198,11 +205,14 @@ const COPY = {
     recentLimit: "最近開啟筆數",
     recentLimitDescription: "File 選單顯示 3 到 10 個最近檔案。",
     fontFamily: "字型家族",
-    fontFamilyDescription:
-      "優先使用堆疊中已安裝的字體，缺少時退回相同類型的字體。",
+    fontFamilyDescription: "讀取這台系統實際安裝的字型，並優先列出等寬字型。",
     monospaceFonts: "等寬字體",
-    sansSerifFonts: "無襯線字體",
-    readingFonts: "閱讀字體",
+    otherSystemFonts: "其他系統字型",
+    loadingSystemFonts: "正在讀取系統已安裝字型...",
+    systemFontsLoaded: (count: number) => `已載入 ${count} 個系統字型。`,
+    systemFontsUnavailable:
+      "無法讀取系統已安裝字型。可重新整理或使用自訂字體堆疊。",
+    refreshSystemFonts: "重新讀取系統已安裝字型",
     defaultFont: "預設",
     customFont: "自訂字體堆疊...",
     fontSize: "字級",
@@ -718,6 +728,10 @@ function FontFamilyField({
   defaultFamily,
   defaultLabel,
   customLabel,
+  statusMessage,
+  refreshLabel,
+  loading,
+  onRefresh,
   onChange,
 }: {
   label: string;
@@ -730,34 +744,53 @@ function FontFamilyField({
   defaultFamily: string;
   defaultLabel: string;
   customLabel: string;
+  statusMessage: string;
+  refreshLabel: string;
+  loading: boolean;
+  onRefresh: () => void;
   onChange: (value: string) => void;
 }) {
   const selectId = useId();
   const descriptionId = useId();
   const customInputRef = useRef<HTMLInputElement>(null);
   const presets = groups.flatMap((group) => group.options);
-  const matchedPreset = findFontPreset(value, presets);
-  const defaultPreset = findFontPreset(defaultFamily, presets);
-  const [customSelected, setCustomSelected] = useState(!matchedPreset);
-  const [customValue, setCustomValue] = useState(matchedPreset ? "" : value);
-  const showingCustom = customSelected || !matchedPreset;
-  const showingDefault =
-    !showingCustom && matchedPreset?.family === defaultFamily;
-  const defaultOptionLabel = defaultPreset
-    ? `${defaultLabel} (${defaultPreset.label})`
-    : defaultLabel;
+  const normalizedValue = value.trim();
+  const isDefaultValue = normalizedValue === defaultFamily.trim();
+  const matchedPreset = isDefaultValue
+    ? undefined
+    : findFontPreset(normalizedValue, presets);
+  const [customSelected, setCustomSelected] = useState(false);
+  const [customValue, setCustomValue] = useState("");
+  const showingCustom = customSelected || (!isDefaultValue && !matchedPreset);
 
   return (
     <div className="settings-field settings-field-wide">
-      <label htmlFor={selectId}>{label}</label>
-      <small id={descriptionId}>{description}</small>
+      <div className="settings-field-heading">
+        <label htmlFor={selectId}>{label}</label>
+        <button
+          className="settings-font-refresh"
+          type="button"
+          aria-label={refreshLabel}
+          data-tooltip={refreshLabel}
+          disabled={loading}
+          onClick={onRefresh}
+        >
+          <RefreshCw size={13} aria-hidden="true" />
+        </button>
+      </div>
+      <small id={descriptionId}>
+        {description}
+        <span className="settings-font-status" role="status">
+          {statusMessage}
+        </span>
+      </small>
       <span className="settings-select-control">
         <select
           id={selectId}
           value={
             showingCustom
               ? CUSTOM_FONT_VALUE
-              : showingDefault
+              : isDefaultValue
                 ? DEFAULT_FONT_VALUE
                 : (matchedPreset?.id ?? CUSTOM_FONT_VALUE)
           }
@@ -787,7 +820,7 @@ function FontFamilyField({
             onChange(preset.family);
           }}
         >
-          <option value={DEFAULT_FONT_VALUE}>{defaultOptionLabel}</option>
+          <option value={DEFAULT_FONT_VALUE}>{defaultLabel}</option>
           {groups.map((group) => (
             <optgroup key={group.label} label={group.label}>
               {group.options.map((option) => (
@@ -846,12 +879,11 @@ export function SettingsDialog({
   fallbackFocus,
 }: SettingsDialogProps) {
   const copy = COPY[language];
-  const fontGroupLabels: Record<PreviewFontGroupKey, string> = {
-    monospace: copy.monospaceFonts,
-    sansSerif: copy.sansSerifFonts,
-    reading: copy.readingFonts,
-  };
   const [draft, setDraft] = useState(() => normalizeUserSettings(settings));
+  const [systemFonts, setSystemFonts] = useState<SystemFont[]>([]);
+  const [systemFontState, setSystemFontState] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
   const [activeSection, setActiveSection] =
     useState<SettingsSection>("general");
   const [pendingAction, setPendingAction] = useState<"apply" | "save" | null>(
@@ -871,6 +903,45 @@ export function SettingsDialog({
   useEffect(() => {
     setApplied(false);
   }, [draft]);
+
+  const loadSystemFonts = useCallback(async () => {
+    setSystemFontState("loading");
+    try {
+      setSystemFonts(await listSystemFonts());
+      setSystemFontState("ready");
+    } catch {
+      setSystemFontState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSystemFonts();
+  }, [loadSystemFonts]);
+
+  const installedFontGroups = useMemo(() => {
+    const grouped = systemFontGroups(systemFonts);
+    const groups: Array<{ label: string; options: readonly FontPreset[] }> = [];
+    if (grouped.monospace.length > 0) {
+      groups.push({
+        label: copy.monospaceFonts,
+        options: grouped.monospace,
+      });
+    }
+    if (grouped.other.length > 0) {
+      groups.push({
+        label: copy.otherSystemFonts,
+        options: grouped.other,
+      });
+    }
+    return groups;
+  }, [copy.monospaceFonts, copy.otherSystemFonts, systemFonts]);
+
+  const systemFontStatusMessage =
+    systemFontState === "loading"
+      ? copy.loadingSystemFonts
+      : systemFontState === "error"
+        ? copy.systemFontsUnavailable
+        : copy.systemFontsLoaded(systemFonts.length);
 
   const updateEditor = (patch: Partial<EditorSettings>) => {
     setDraft((current) => ({
@@ -1170,15 +1241,14 @@ export function SettingsDialog({
                     label={copy.fontFamily}
                     description={copy.fontFamilyDescription}
                     value={draft.editor.fontFamily}
-                    groups={[
-                      {
-                        label: copy.monospaceFonts,
-                        options: MONOSPACE_FONT_PRESETS,
-                      },
-                    ]}
-                    defaultFamily={DEFAULT_EDITOR_SETTINGS.fontFamily}
+                    groups={installedFontGroups}
+                    defaultFamily={DEFAULT_EDITOR_FONT_FAMILY}
                     defaultLabel={copy.defaultFont}
                     customLabel={copy.customFont}
+                    statusMessage={systemFontStatusMessage}
+                    refreshLabel={copy.refreshSystemFonts}
+                    loading={systemFontState === "loading"}
+                    onRefresh={() => void loadSystemFonts()}
                     onChange={(fontFamily) => updateEditor({ fontFamily })}
                   />
                   <NumberField
@@ -1265,13 +1335,14 @@ export function SettingsDialog({
                     label={copy.fontFamily}
                     description={copy.fontFamilyDescription}
                     value={draft.preview.fontFamily}
-                    groups={PREVIEW_FONT_GROUPS.map((group) => ({
-                      label: fontGroupLabels[group.key],
-                      options: group.options,
-                    }))}
-                    defaultFamily={DEFAULT_PREVIEW_SETTINGS.fontFamily}
+                    groups={installedFontGroups}
+                    defaultFamily={DEFAULT_PREVIEW_FONT_FAMILY}
                     defaultLabel={copy.defaultFont}
                     customLabel={copy.customFont}
+                    statusMessage={systemFontStatusMessage}
+                    refreshLabel={copy.refreshSystemFonts}
+                    loading={systemFontState === "loading"}
+                    onRefresh={() => void loadSystemFonts()}
                     onChange={(fontFamily) => updatePreview({ fontFamily })}
                   />
                   <NumberField

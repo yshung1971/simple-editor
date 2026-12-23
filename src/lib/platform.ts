@@ -9,6 +9,11 @@ import type {
   WorkspaceSnapshot,
 } from "../types";
 import { normalizeRestoredPanes } from "./editorPanes";
+import {
+  cssFontFamilyStack,
+  normalizeSystemFonts,
+  type SystemFont,
+} from "./fonts";
 import { normalizeRecentPaths } from "./recentFiles";
 import { normalizePreviewMode } from "./previewMode";
 import { parseUserSettings, serializeUserSettings } from "./settings";
@@ -21,6 +26,14 @@ const SESSION_KEY = "simple-editor.workspace.v1";
 const SETTINGS_KEY = "simple-editor.settings.v1";
 const MAX_LOCAL_WORKSPACE_CACHE_LENGTH = 4 * 1024 * 1024;
 const MAX_INLINE_WORKSPACE_TAB_LENGTH = 1024 * 1024;
+
+type LocalFontData = {
+  family: string;
+};
+
+type LocalFontWindow = Window & {
+  queryLocalFonts?: () => Promise<LocalFontData[]>;
+};
 
 type StoredPaneState = Omit<
   EditorPaneState,
@@ -58,6 +71,73 @@ type StoredWorkspaceSnapshot = Omit<
 function fileName(path: string) {
   const normalized = path.replaceAll("\\", "/");
   return normalized.slice(normalized.lastIndexOf("/") + 1) || "untitled";
+}
+
+function isBrowserMonospaceFont(family: string) {
+  if (typeof document === "undefined") {
+    return false;
+  }
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) {
+    return /mono|courier|consolas|fixed|terminal/i.test(family);
+  }
+  const characters = ["i", "m", "W", "0"];
+  const measureAll = () =>
+    characters.map(
+      (character) => context.measureText(character.repeat(20)).width,
+    );
+  context.font = "100px monospace";
+  const genericWidths = measureAll();
+  context.font = `100px ${cssFontFamilyStack(family, true)}`;
+  const widths = measureAll();
+  const familyResolved = widths.some(
+    (width, index) => Math.abs(width - genericWidths[index]) >= 0.5,
+  );
+  if (!familyResolved) {
+    return /mono|code|courier|consolas|fixed|terminal|console|typewriter|hack|lilex|cascadia/i.test(
+      family,
+    );
+  }
+  return Math.max(...widths) - Math.min(...widths) < 0.5;
+}
+
+export async function listSystemFonts(): Promise<SystemFont[]> {
+  let nativeError: unknown;
+  if (isTauriRuntime) {
+    try {
+      const nativeFonts = await invoke<SystemFont[]>("list_system_fonts");
+      const normalized = normalizeSystemFonts(nativeFonts);
+      if (normalized.length > 0) {
+        return normalized;
+      }
+    } catch (error) {
+      nativeError = error;
+    }
+  }
+
+  const queryLocalFonts =
+    typeof window === "undefined"
+      ? undefined
+      : (window as LocalFontWindow).queryLocalFonts;
+  if (typeof queryLocalFonts !== "function") {
+    if (nativeError) {
+      throw nativeError;
+    }
+    throw new Error("System font access is not available in this environment.");
+  }
+  const faces = await queryLocalFonts.call(window);
+  const families = normalizeSystemFonts(
+    faces.map((face) => ({ family: face.family, monospace: false })),
+  );
+  if (families.length === 0) {
+    throw new Error("The browser returned no installed fonts.");
+  }
+  return normalizeSystemFonts(
+    families.map(({ family }) => ({
+      family,
+      monospace: isBrowserMonospaceFont(family),
+    })),
+  );
 }
 
 export function displayPath(path: string | null | undefined) {

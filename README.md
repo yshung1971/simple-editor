@@ -390,7 +390,7 @@ theme，會回退到 Nordic Slate（`nordic`）。
 
 | 欄位                 | Available values     | 預設              | 說明                                                                                                          |
 | -------------------- | -------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace` | Editor 字型或字型堆疊；GUI 下拉選單先列 Default，再列等寬預設與自訂堆疊            |
+| `editor.fontFamily`  | CSS font-family 字串 | `"Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace` | Editor 字型堆疊；GUI 下拉選單讀取系統已安裝字型，先列等寬字型，也接受自訂堆疊         |
 | `editor.fontSize`    | `10`–`32`            | `14.5`            | Editor 字級，單位為 CSS px                                                                                    |
 | `editor.lineHeight`  | `1.1`–`2.4`          | `1.65`            | 無單位行高倍率                                                                                                |
 | `editor.tabSize`     | 整數 `1`–`8`         | `2`               | Tab 顯示寬度；小數會四捨五入                                                                                  |
@@ -408,7 +408,11 @@ Vim 模式啟用且 `editor.vimRelativeLineNumbers` 開啟時，左側行號會�
 | 欄位                    | Available values     | 預設                        | 說明                                                                                                             |
 | ----------------------- | -------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `preview.theme`         | `"default"`、`"zed"` | `"default"`                 | Markdown viewer 專用配色；兩者都只套用於 preview，且不受 General Color theme 影響；色值可從 `previewThemes` 自訂 |
-| `preview.fontFamily`    | CSS font-family 字串 | `"Charter, Georgia, serif"` | Markdown preview 字型                                                                                            |
+| `preview.fontFamily`    | CSS font-family 字串 | `"Charter, Georgia, serif"` | Markdown preview 字型；下拉選單同樣讀取系統已安裝字型並先列等寬字型                                              |
+
+Editor 與 Preview 的字體下拉選單不是固定 presets：Windows 原生 app 透過 GDI 列舉實際安裝的字體；
+Vite browser preview 使用 Chromium Local Font Access API，可能顯示授權提示。選取後會儲存成
+`"字體名稱", monospace` 或 `"字體名稱", sans-serif` 的 CSS font stack，並保留自訂堆疊選項。
 | `preview.fontSize`      | `10`–`32`            | `16`                        | 一般 preview 字級                                                                                                |
 | `preview.maxWidth`      | `420`–`1600`         | `780`                       | Markdown 內容最大寬度                                                                                            |
 | `preview.tableFontSize` | `10`–`32`            | `14`                        | Markdown 表格字級                                                                                                |
