@@ -52,6 +52,7 @@ import {
 } from "./lib/keyboard";
 import { addRecentPath, normalizeRecentPaths } from "./lib/recentFiles";
 import { DEFAULT_PREVIEW_MODE, nextPreviewMode } from "./lib/previewMode";
+import { windowDragDoubleClickAction } from "./lib/windowGestures";
 import {
   createUntitledTab,
   fileName,
@@ -4731,7 +4732,11 @@ function App() {
         setActivePaneId(paneId);
         closeTabList();
         setMenuOpen(false);
-        createNewTab();
+        if (windowDragDoubleClickAction(event) === "toggle-maximize") {
+          toggleAppWindowMaximized();
+        } else {
+          createNewTab();
+        }
       }}
       onContextMenu={(event) => {
         setActivePaneId(paneId);
