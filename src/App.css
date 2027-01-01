@@ -1159,12 +1159,31 @@ button:focus-visible,
 }
 
 .editor-pane-shell {
+  position: relative;
   display: grid;
   min-width: 0;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   background: var(--editor-bg);
+}
+
+.workspace.has-editor-panes .editor-pane-shell {
+  border-radius: 6px;
+}
+
+.workspace.has-editor-panes .editor-pane-shell.is-active {
+  z-index: 1;
+}
+
+.workspace.has-editor-panes .editor-pane-shell.is-active::after {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
 }
 
 .pane-body {
