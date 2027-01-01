@@ -1186,6 +1186,16 @@ button:focus-visible,
   pointer-events: none;
 }
 
+.workspace.has-editor-panes .editor-pane-shell:not(.is-active)::after {
+  position: absolute;
+  z-index: 3;
+  inset: 2px;
+  border-radius: inherit;
+  background: rgba(0, 0, 0, 0.08);
+  content: "";
+  pointer-events: none;
+}
+
 .pane-body {
   display: grid;
   min-width: 0;
