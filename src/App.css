@@ -1179,7 +1179,7 @@ button:focus-visible,
 .workspace.has-editor-panes .editor-pane-shell.is-active::after {
   position: absolute;
   z-index: 3;
-  inset: 0;
+  inset: 2px;
   border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
   border-radius: inherit;
   content: "";
