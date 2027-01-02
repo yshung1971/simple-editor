@@ -1168,10 +1168,6 @@ button:focus-visible,
   background: var(--editor-bg);
 }
 
-.workspace.has-editor-panes .editor-pane-shell {
-  border-radius: 6px;
-}
-
 .workspace.has-editor-panes .editor-pane-shell.is-active {
   z-index: 1;
 }
@@ -1181,7 +1177,7 @@ button:focus-visible,
   z-index: 3;
   inset: 2px;
   border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-radius: inherit;
+  border-radius: 6px;
   content: "";
   pointer-events: none;
 }
@@ -1189,8 +1185,7 @@ button:focus-visible,
 .workspace.has-editor-panes .editor-pane-shell:not(.is-active)::after {
   position: absolute;
   z-index: 3;
-  inset: 2px;
-  border-radius: inherit;
+  inset: 0;
   background: rgba(0, 0, 0, 0.08);
   content: "";
   pointer-events: none;
